@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teste MIDI XPS-10X (descartável)</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#111; color:#eee; margin:0; padding:16px; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .aviso { color:#f90; font-size:13px; margin-bottom:12px; }
+  fieldset { border:1px solid #444; border-radius:8px; margin:0 0 12px; padding:10px 12px; }
+  legend { color:#9cf; padding:0 6px; }
+  label { margin-right:12px; display:inline-block; margin-bottom:6px; }
+  select, input, button { font-size:16px; padding:6px 8px; background:#222; color:#eee; border:1px solid #555; border-radius:6px; }
+  button { cursor:pointer; background:#2a4a7a; border-color:#3a6aaa; }
+  button.grp { min-width:110px; min-height:56px; margin:4px; font-weight:bold; }
+  #grupos { display:flex; flex-wrap:wrap; }
+  #log { background:#000; font-family:monospace; font-size:12px; height:260px; overflow:auto; padding:8px; border-radius:6px; white-space:pre-wrap; }
+  .tx { color:#8f8; } .rx { color:#8cf; } .err { color:#f66; } .info { color:#ccc; }
+  .partes label { margin-right:8px; }
+</style>
+</head>
+<body>
+<h1>Teste MIDI XPS-10X</h1>
+<div class="aviso">Página descartável, só para validar a comunicação com o teclado.</div>
+
+<fieldset>
+  <legend>1. Conexão</legend>
+  <button id="btnConectar">Conectar MIDI</button>
+  <label>Saída <select id="selOut"></select></label>
+  <label>Entrada <select id="selIn"></select></label>
+</fieldset>
+
+<fieldset>
+  <legend>2. Trocar de cena (Bank Select + Program Change)</legend>
+  <label>Scene Control Channel <select id="selCanal"></select></label>
+  <label>Cena de usuário (1–256) <input id="inCena" type="number" min="1" max="256" value="1" style="width:80px"></label>
+  <button id="btnCena">Selecionar cena</button>
+</fieldset>
+
+<fieldset>
+  <legend>3. SysEx (o que o manual deixa em dúvida)</legend>
+  <label>Model ID <select id="selModel">
+    <option value="01,06,09">01 06 09 (tabelas do manual)</option>
+    <option value="01,05,0A">01 05 0A (texto do manual)</option>
+  </select></label>
+  <label>Device ID <select id="selDev">
+    <option value="10">10H (17, padrão Roland)</option>
+    <option value="7F">7FH (broadcast)</option>
+  </select></label>
+  <br>
+  <button id="btnLer">Ler os 8 groups da cena atual</button>
+</fieldset>
+
+<fieldset>
+  <legend>4. Aplicar group (liga/desliga o Keyboard Switch de cada parte)</legend>
+  <div id="grupos"><span class="info">Leia os groups primeiro (passo 3).</span></div>
+  <div style="margin-top:10px">Manual: marque as partes e aplique.</div>
+  <div class="partes" id="partes"></div>
+  <button id="btnAplicarManual">Aplicar partes marcadas</button>
+  <label><input type="checkbox" id="chkInverter"> inverter ordem dos bits (se as partes vierem trocadas)</label>
+</fieldset>
+
+<fieldset>
+  <legend>Log (tudo que sai e entra; aperte pads no teclado para ver se ele manda algo)</legend>
+  <button id="btnLimpar">Limpar log</button>
+  <button id="btnCopiar">Copiar log</button>
+  <div id="log"></div>
+</fieldset>
+
+<script>
+const PARTES = ['1','2','3','4','5','6','7','R'];
+let midi = null, saida = null, entrada = null, gruposLidos = null, esperandoGrupos = null;
+
+const $ = id => document.getElementById(id);
+const hex = arr => Array.from(arr).map(b => b.toString(16).toUpperCase().padStart(2,'0')).join(' ');
+function log(msg, cls='info') {
+  const d = document.createElement('div');
+  d.className = cls;
+  d.textContent = new Date().toLocaleTimeString() + '  ' + msg;
+  $('log').appendChild(d);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+for (let c = 1; c <= 16; c++) $('selCanal').add(new Option('Canal ' + c, c - 1));
+PARTES.forEach((p, i) => {
+  const l = document.createElement('label');
+  l.innerHTML = `<input type="checkbox" data-parte="${i}"> Parte ${p}`;
+  $('partes').appendChild(l);
+});
+
+function enviar(bytes, descricao) {
+  if (!saida) { log('Sem saída MIDI selecionada.', 'err'); return false; }
+  try {
+    saida.send(bytes);
+    log('TX ' + (descricao ? descricao + ': ' : '') + hex(bytes), 'tx');
+    return true;
+  } catch (e) { log('Erro ao enviar: ' + e.message, 'err'); return false; }
+}
+
+function checksum(bytes) {
+  const soma = bytes.reduce((a, b) => a + b, 0);
+  return (128 - (soma % 128)) % 128;
+}
+function cabecalho() {
+  const model = $('selModel').value.split(',').map(h => parseInt(h, 16));
+  const dev = parseInt($('selDev').value, 16);
+  return [0xF0, 0x41, dev, ...model];
+}
+function dt1(endereco, dados) {
+  return [...cabecalho(), 0x12, ...endereco, ...dados, checksum([...endereco, ...dados]), 0xF7];
+}
+function rq1(endereco, tamanho) {
+  return [...cabecalho(), 0x11, ...endereco, ...tamanho, checksum([...endereco, ...tamanho]), 0xF7];
+}
+
+function preencherPortas() {
+  $('selOut').innerHTML = ''; $('selIn').innerHTML = '';
+  midi.outputs.forEach(o => $('selOut').add(new Option(o.name, o.id)));
+  midi.inputs.forEach(i => $('selIn').add(new Option(i.name, i.id)));
+  for (const sel of [$('selOut'), $('selIn')]) {
+    const xps = Array.from(sel.options).find(o => /xps|roland/i.test(o.text));
+    if (xps) sel.value = xps.value;
+  }
+  selecionarPortas();
+}
+function selecionarPortas() {
+  saida = midi.outputs.get($('selOut').value) || null;
+  if (entrada) entrada.onmidimessage = null;
+  entrada = midi.inputs.get($('selIn').value) || null;
+  if (entrada) entrada.onmidimessage = aoReceber;
+  log(`Saída: ${saida ? saida.name : '—'} | Entrada: ${entrada ? entrada.name : '—'}`);
+}
+
+$('btnConectar').onclick = async () => {
+  if (!navigator.requestMIDIAccess) { log('Este navegador não tem Web MIDI. Use o Chrome.', 'err'); return; }
+  try {
+    midi = await navigator.requestMIDIAccess({ sysex: true });
+    log('Acesso MIDI liberado (com SysEx).');
+    midi.onstatechange = e => { log(`Porta ${e.port.name}: ${e.port.state}`); preencherPortas(); };
+    preencherPortas();
+    if (midi.outputs.size === 0) log('Nenhuma saída MIDI. O teclado está ligado e com USB Driver = GENERIC?', 'err');
+  } catch (e) { log('Acesso MIDI negado: ' + e.message, 'err'); }
+};
+$('selOut').onchange = selecionarPortas;
+$('selIn').onchange = selecionarPortas;
+$('btnLimpar').onclick = () => $('log').innerHTML = '';
+$('btnCopiar').onclick = async () => {
+  try { await navigator.clipboard.writeText($('log').innerText); log('Log copiado.'); }
+  catch (e) { log('Não consegui copiar: ' + e.message, 'err'); }
+};
+
+$('btnCena').onclick = () => {
+  const n = parseInt($('inCena').value, 10);
+  if (!(n >= 1 && n <= 256)) { log('Cena deve ser 1–256.', 'err'); return; }
+  const ch = parseInt($('selCanal').value, 10);
+  const lsb = (n - 1) >> 7, pc = (n - 1) & 0x7F;
+  enviar([0xB0 | ch, 0x00, 85], 'Bank MSB 85');
+  enviar([0xB0 | ch, 0x20, lsb], 'Bank LSB ' + lsb);
+  enviar([0xC0 | ch, pc], `Program Change ${pc + 1} (cena ${n})`);
+};
+
+// Scene Common da cena temporária: 01 00 00 00. Key Sw Group1..8 = offsets 33..42, 2 nibbles cada.
+$('btnLer').onclick = () => {
+  if (!entrada) { log('Selecione a entrada MIDI para receber a resposta.', 'err'); return; }
+  esperandoGrupos = true;
+  enviar(rq1([0x01, 0x00, 0x00, 0x33], [0x00, 0x00, 0x00, 0x10]), 'RQ1 Key Sw Group 1–8');
+  setTimeout(() => { if (esperandoGrupos) { esperandoGrupos = null; log('Sem resposta em 2 s. Tente o outro Model ID ou Device ID, e confira se Rx Exclusive está ON.', 'err'); } }, 2000);
+};
+
+function aoReceber(e) {
+  const d = e.data;
+  if (d[0] === 0xFE || d[0] === 0xF8) return; // active sensing / clock
+  log('RX ' + hex(d), 'rx');
+  if (d[0] === 0xF0 && d[1] === 0x41) {
+    const cmd = d[6];
+    const end = Array.from(d.slice(7, 11));
+    log(`  → SysEx Roland, device ${hex([d[2]])}, model ${hex(d.slice(3, 6))}, comando ${hex([cmd])}, endereço ${hex(end)}`, 'rx');
+    if (cmd === 0x12 && end[0] === 0x01 && end[1] === 0x00 && end[2] === 0x00 && end[3] === 0x33) {
+      const dados = Array.from(d.slice(11, d.length - 2));
+      const grupos = [];
+      for (let g = 0; g < 8; g++) grupos.push(((dados[g * 2] & 0x0F) << 4) | (dados[g * 2 + 1] & 0x0F));
+      esperandoGrupos = null;
+      gruposLidos = grupos;
+      log('  → Groups lidos: ' + grupos.map((v, i) => `G${i + 1}=${v}`).join('  '), 'rx');
+      desenharGrupos();
+    }
+  }
+}
+
+function partesDoValor(v) {
+  const inv = $('chkInverter').checked;
+  return PARTES.map((_, i) => !!(v & (1 << (inv ? 7 - i : i))));
+}
+function desenharGrupos() {
+  const box = $('grupos'); box.innerHTML = '';
+  gruposLidos.forEach((v, g) => {
+    const on = partesDoValor(v).map((x, i) => x ? PARTES[i] : null).filter(Boolean);
+    const b = document.createElement('button');
+    b.className = 'grp';
+    b.innerHTML = `Group ${g + 1}<br><small>partes: ${on.join(',') || 'nenhuma'}</small>`;
+    b.onclick = () => aplicar(partesDoValor(v), `Group ${g + 1}`);
+    box.appendChild(b);
+  });
+}
+$('chkInverter').onchange = () => { if (gruposLidos) desenharGrupos(); };
+
+// Scene Zone da parte n (1..8) na cena temporária: 01 00 (20+n) 00, Keyboard Switch no offset 00.
+async function aplicar(ligadas, nome) {
+  log(`Aplicando ${nome}: ` + ligadas.map((x, i) => `${PARTES[i]}=${x ? 'ON' : 'off'}`).join(' '));
+  for (let i = 0; i < 8; i++) {
+    if (!enviar(dt1([0x01, 0x00, 0x21 + i, 0x00], [ligadas[i] ? 1 : 0]), `KBD SW parte ${PARTES[i]}`)) return;
+    await new Promise(r => setTimeout(r, 15));
+  }
+  // Current Part (Scene Common offset 1E, 0-7): só a parte selecionada toca se o switch dela estiver OFF.
+  const atual = ligadas.indexOf(true);
+  if (atual >= 0) enviar(dt1([0x01, 0x00, 0x00, 0x1E], [atual]), `Current Part = ${PARTES[atual]}`);
+}
+$('btnAplicarManual').onclick = () => {
+  const ligadas = Array.from(document.querySelectorAll('#partes input')).map(c => c.checked);
+  aplicar(ligadas, 'seleção manual');
+};
+</script>
+</body>
+</html>
