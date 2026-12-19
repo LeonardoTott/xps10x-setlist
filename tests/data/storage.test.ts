@@ -11,3 +11,17 @@ test('salvar e carregar', async () => {
   await saveData(d)
   expect(await loadData()).toEqual(d)
 })
+
+test('pede ao navegador armazenamento persistente', async () => {
+  const { requestPersistentStorage } = await import('../../src/data/storage')
+  const persist = vi.fn().mockResolvedValue(true)
+  Object.defineProperty(navigator, 'storage', { value: { persist, persisted: vi.fn().mockResolvedValue(false) }, configurable: true })
+  expect(await requestPersistentStorage()).toBe(true)
+  expect(persist).toHaveBeenCalledOnce()
+})
+
+test('sem suporte a armazenamento persistente não quebra', async () => {
+  const { requestPersistentStorage } = await import('../../src/data/storage')
+  Object.defineProperty(navigator, 'storage', { value: undefined, configurable: true })
+  expect(await requestPersistentStorage()).toBe(false)
+})

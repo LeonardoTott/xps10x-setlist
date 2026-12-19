@@ -6,8 +6,11 @@ import '@fontsource/barlow-condensed/700.css'
 import './styles.css'
 import { App } from './ui/App'
 import { initStore } from './ui/store'
+import { requestPersistentStorage } from './data/storage'
 
 const root = document.getElementById('app')!
+
+void requestPersistentStorage()
 
 initStore()
   .then(() => render(<App />, root))

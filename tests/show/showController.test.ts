@@ -138,3 +138,58 @@ test('setlist vazia não quebra', async () => {
   await c.whenIdle()
   expect(link.sent).toEqual([])
 })
+
+describe('cabo cai durante a sincronização', () => {
+  const flush = () => new Promise(r => setTimeout(r, 0))
+
+  test('queda durante a leitura: ao reconectar reenvia a cena, não só o group', async () => {
+    const link = new FakeLink(); link.autoMasks = undefined
+    const { c, last } = setup(songs, link)
+    void c.start()
+    await flush()
+    expect(link.pendingReads).toHaveLength(1)
+    link.setStatus('disconnected')
+    link.pendingReads.shift()!(null) // a leitura expira por causa da queda
+    await flush()
+    expect(last().warning).toBe('Teclado desconectado')
+    link.sent = []
+    link.autoMasks = MASKS
+    link.setStatus('connected')
+    await c.whenIdle()
+    expect(link.sent).toEqual([...sceneSelectMessages(0, 10), ...applyGroupMessages(MASKS[0])])
+    expect(last().warning).toBeNull()
+  })
+
+  test('envio falha no meio: não quebra e retoma ao reconectar', async () => {
+    const link = new FakeLink()
+    const { c } = setup(songs, link)
+    await c.start()
+    link.failNextSend = new Error('Teclado desconectado')
+    c.dispatch('nextPart')
+    await c.whenIdle() // não pode rejeitar
+    link.setStatus('disconnected')
+    link.sent = []
+    link.setStatus('connected')
+    await c.whenIdle()
+    expect(link.sent).toEqual([...sceneSelectMessages(0, 10), ...applyGroupMessages(MASKS[2])])
+  })
+
+  test('depois de dispose nada mais é enviado', async () => {
+    const link = new FakeLink(); link.autoMasks = undefined
+    const { c } = setup(songs, link)
+    void c.start()
+    await flush()
+    c.dispose()
+    link.sent = []
+    link.pendingReads.shift()!(MASKS)
+    await flush(); await flush()
+    expect(link.sent).toEqual([])
+  })
+
+  test('startAt retoma na posição pedida', async () => {
+    const { c, link, last } = setup(songs)
+    await c.startAt({ songIndex: 2, partIndex: 1 })
+    expect(last().position).toEqual({ songIndex: 2, partIndex: 1 })
+    expect(link.sent).toEqual([...sceneSelectMessages(0, 30), ...applyGroupMessages(MASKS[0])])
+  })
+})

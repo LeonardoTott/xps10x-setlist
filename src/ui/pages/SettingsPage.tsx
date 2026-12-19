@@ -15,7 +15,8 @@ export function SettingsPage() {
     a.href = URL.createObjectURL(blob)
     a.download = `xps-setlist-backup-${new Date().toISOString().slice(0, 10)}.json`
     a.click()
-    URL.revokeObjectURL(a.href)
+    const url = a.href
+    setTimeout(() => URL.revokeObjectURL(url), 30_000) // alguns Androids ainda estão lendo o arquivo logo após o clique
     setMsg({ text: 'Backup exportado.', error: false })
   }
 

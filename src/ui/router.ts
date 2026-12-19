@@ -23,10 +23,30 @@ export function navigate(path: string) {
   location.hash = '#' + path
 }
 
+let leaveGuard: (() => boolean) | null = null
+let acceptedHash = typeof location !== 'undefined' ? location.hash : ''
+let restoring = false
+
+/** Enquanto ativa, cada saída da tela atual (inclusive o "voltar" do Android) pergunta antes. */
+export function setLeaveGuard(guard: () => boolean): () => void {
+  leaveGuard = guard
+  acceptedHash = location.hash
+  return () => { if (leaveGuard === guard) leaveGuard = null }
+}
+
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(location.hash))
   useEffect(() => {
-    const on = () => setRoute(parseRoute(location.hash))
+    const on = () => {
+      if (restoring) { restoring = false; return }
+      if (leaveGuard && location.hash !== acceptedHash && !leaveGuard()) {
+        restoring = true
+        location.hash = acceptedHash
+        return
+      }
+      acceptedHash = location.hash
+      setRoute(parseRoute(location.hash))
+    }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])

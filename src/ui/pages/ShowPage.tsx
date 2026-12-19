@@ -3,9 +3,21 @@ import { resolveSetlist, upsertSong } from '../../data/model'
 import type { XpsLink } from '../../midi/connection'
 import { createPedalInterpreter } from '../../pedal/pedal'
 import { ShowController, type ShowView } from '../../show/showController'
-import { navigate } from '../router'
+import type { ShowPosition } from '../../show/showState'
+import { navigate, setLeaveGuard } from '../router'
 import { updateData, useAppData } from '../store'
 import { keepScreenOn } from '../wakeLock'
+
+const resumeKey = (setlistId: string) => `xps-show:${setlistId}`
+
+function savedPosition(setlistId: string): ShowPosition | null {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(resumeKey(setlistId)) ?? 'null')
+    return p && Number.isInteger(p.songIndex) && Number.isInteger(p.partIndex) ? p : null
+  } catch {
+    return null
+  }
+}
 
 export function ShowPage(props: { setlistId: string; link: XpsLink }) {
   const [data] = useAppData()
@@ -13,7 +25,8 @@ export function ShowPage(props: { setlistId: string; link: XpsLink }) {
   const [songs] = useState(() => resolveSetlist(data, props.setlistId))
   const setlistName = data.setlists.find(s => s.id === props.setlistId)?.name ?? ''
   const { holdMs, repeatGapMs, sceneChannel } = data.settings
-  const [view, setView] = useState<ShowView>({ position: { songIndex: 0, partIndex: 0 }, status: props.link.status, warning: null, busy: false })
+  const [resumeFrom] = useState(() => savedPosition(props.setlistId))
+  const [view, setView] = useState<ShowView>({ position: resumeFrom ?? { songIndex: 0, partIndex: 0 }, status: props.link.status, warning: null, busy: false })
   const ctrl = useRef<ShowController | null>(null)
   const currentItem = useRef<HTMLButtonElement | null>(null)
 
@@ -25,7 +38,7 @@ export function ShowPage(props: { setlistId: string; link: XpsLink }) {
       })
     })
     ctrl.current = c
-    void c.start()
+    void (resumeFrom ? c.startAt(resumeFrom) : c.start())
     return () => { c.dispose(); ctrl.current = null }
   }, [props.link, songs, sceneChannel])
 
@@ -45,10 +58,17 @@ export function ShowPage(props: { setlistId: string; link: XpsLink }) {
   }, [holdMs, repeatGapMs])
 
   useEffect(() => keepScreenOn(), [])
+  // guarda a posição para retomar se o show for fechado sem querer (gesto de voltar, recarregar)
+  useEffect(() => { sessionStorage.setItem(resumeKey(props.setlistId), JSON.stringify(view.position)) }, [view.position, props.setlistId])
+  const leaving = useRef(false)
+  useEffect(() => setLeaveGuard(() => leaving.current || confirm('Sair do show?')), [])
   useEffect(() => { currentItem.current?.scrollIntoView?.({ block: 'nearest' }) }, [view.position.songIndex])
 
   function exit() {
-    if (confirm('Sair do show?')) navigate(`/setlist/${props.setlistId}`)
+    if (!confirm('Sair do show?')) return
+    leaving.current = true
+    sessionStorage.removeItem(resumeKey(props.setlistId)) // saída de propósito: o próximo show começa do início
+    navigate(`/setlist/${props.setlistId}`)
   }
   function fullscreen() {
     if (document.fullscreenElement) void document.exitFullscreen()

@@ -9,7 +9,12 @@ export class FakeLink implements XpsLink {
   private statusCbs: Array<(s: ConnStatus) => void> = []
   private msgCbs: Array<(d: Uint8Array) => void> = []
 
-  async send(msgs: number[][]) { this.sent.push(...msgs) }
+  /** Se definido, a próxima chamada de send lança este erro. */
+  failNextSend: Error | null = null
+  async send(msgs: number[][]) {
+    if (this.failNextSend) { const e = this.failNextSend; this.failNextSend = null; throw e }
+    this.sent.push(...msgs)
+  }
   readGroups(): Promise<number[] | null> {
     if (this.autoMasks !== undefined) return Promise.resolve(this.autoMasks)
     return new Promise(r => this.pendingReads.push(r))

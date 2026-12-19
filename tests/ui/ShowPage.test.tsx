@@ -21,7 +21,7 @@ function data(): AppData {
 const current = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`), pressed: true })
 const song = () => screen.getByRole('heading', { level: 1 }).textContent
 
-beforeEach(async () => { await initStore(data()) })
+beforeEach(async () => { sessionStorage.clear(); await initStore(data()) })
 
 test('começa na primeira música e parte', async () => {
   render(<ShowPage setlistId="s" link={new FakeLink()} />)
@@ -66,4 +66,25 @@ test('sem botões de edição', () => {
   render(<ShowPage setlistId="s" link={new FakeLink()} />)
   expect(screen.queryByRole('button', { name: /Editar|Apagar/ })).toBeNull()
   expect(screen.queryByRole('link', { name: /Editar|Apagar/ })).toBeNull()
+})
+
+test('reabrir o show depois de sair sem querer retoma a música', async () => {
+  const first = render(<ShowPage setlistId="s" link={new FakeLink()} />)
+  fireEvent.click(screen.getByRole('button', { name: /3\s*Sozinho/ }))
+  expect(song()).toBe('Sozinho')
+  first.unmount()
+  const link = new FakeLink()
+  render(<ShowPage setlistId="s" link={link} />)
+  expect(song()).toBe('Sozinho')
+})
+
+test('sair pelo botão (confirmado) faz o próximo show começar do início', async () => {
+  const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  const first = render(<ShowPage setlistId="s" link={new FakeLink()} />)
+  fireEvent.click(screen.getByRole('button', { name: /3\s*Sozinho/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Sair do show' }))
+  first.unmount()
+  render(<ShowPage setlistId="s" link={new FakeLink()} />)
+  expect(song()).toBe('Evidências')
+  confirmSpy.mockRestore()
 })
