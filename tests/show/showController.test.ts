@@ -1,0 +1,140 @@
+import { ShowController, type ShowView } from '../../src/show/showController'
+import { sceneSelectMessages, applyGroupMessages } from '../../src/midi/protocol'
+import type { Song } from '../../src/data/model'
+import { FakeLink } from '../helpers/fakeLink'
+
+const mk = (id: string, scene: number, groups: number[], groupMasks?: number[]): Song => ({
+  id, title: id, scene, groupMasks, parts: groups.map((g, i) => ({ id: `${id}${i}`, name: `p${i}`, group: g })),
+})
+const MASKS = [1, 2, 3, 8, 16, 32, 64, 128]
+
+function setup(songs: Song[], link = new FakeLink()) {
+  const views: ShowView[] = []
+  const saved: Array<[string, number[]]> = []
+  const c = new ShowController(link, songs, 0, v => views.push(v), (id, m) => saved.push([id, m]), { sceneSettleMs: 0 })
+  return { c, link, views, saved, last: () => views[views.length - 1] }
+}
+
+const songs = [mk('a', 10, [1, 3]), mk('b', 20, [2]), mk('c', 30, [3, 1])]
+
+test('start envia a cena da música 0 e o group da parte 0', async () => {
+  const { c, link } = setup(songs)
+  await c.start()
+  expect(link.sent).toEqual([...sceneSelectMessages(0, 10), ...applyGroupMessages(MASKS[0])])
+})
+
+test('nextPart envia só o novo group', async () => {
+  const { c, link } = setup(songs)
+  await c.start()
+  link.sent = []
+  c.dispatch('nextPart')
+  await c.whenIdle()
+  expect(link.sent).toEqual(applyGroupMessages(MASKS[2]))
+})
+
+test('tapSong pula direto para a música', async () => {
+  const { c, link, last } = setup(songs)
+  await c.start()
+  link.sent = []
+  c.tapSong(2)
+  expect(last().position).toEqual({ songIndex: 2, partIndex: 0 })
+  await c.whenIdle()
+  expect(link.sent).toEqual([...sceneSelectMessages(0, 30), ...applyGroupMessages(MASKS[2])])
+})
+
+test('tapPart troca a parte', async () => {
+  const { c, link, last } = setup(songs)
+  await c.start()
+  link.sent = []
+  c.tapPart(1)
+  expect(last().position).toEqual({ songIndex: 0, partIndex: 1 })
+  await c.whenIdle()
+  expect(link.sent).toEqual(applyGroupMessages(MASKS[2]))
+})
+
+test('leitura bem-sucedida guarda as máscaras', async () => {
+  const { c, saved } = setup(songs)
+  await c.start()
+  expect(saved).toEqual([['a', MASKS]])
+})
+
+test('teclado não responde: usa as máscaras guardadas', async () => {
+  const link = new FakeLink(); link.autoMasks = null
+  const { c } = setup([mk('a', 10, [2], [0, 4, 0, 0, 0, 0, 0, 0])], link)
+  await c.start()
+  expect(link.sent).toEqual([...sceneSelectMessages(0, 10), ...applyGroupMessages(4)])
+})
+
+test('teclado não responde e sem cache: aviso e nenhum group', async () => {
+  const link = new FakeLink(); link.autoMasks = null
+  const { c, last } = setup(songs, link)
+  await c.start()
+  expect(link.sent).toEqual(sceneSelectMessages(0, 10))
+  expect(last().warning).toBe('O teclado não respondeu. Confira o cabo e se Rx Exclusive está ON.')
+})
+
+test('group vazio: aviso e nada enviado', async () => {
+  const link = new FakeLink(); link.autoMasks = [0, 0, 0, 0, 0, 0, 0, 0]
+  const { c, last } = setup(songs, link)
+  await c.start()
+  expect(link.sent).toEqual(sceneSelectMessages(0, 10))
+  expect(last().warning).toBe('O group 1 desta cena está vazio.')
+})
+
+test('música sem partes só troca a cena', async () => {
+  const { c, link } = setup([mk('x', 5, [])])
+  await c.start()
+  expect(link.sent).toEqual(sceneSelectMessages(0, 5))
+})
+
+test('pisadas rápidas durante a leitura: termina na última posição', async () => {
+  const link = new FakeLink(); link.autoMasks = undefined
+  const { c, last } = setup(songs, link)
+  const flush = () => new Promise(r => setTimeout(r, 0))
+  // responde cada leitura com os groups da última cena enviada (música 1 = groups vazios)
+  const lastProgram = () => [...link.sent].reverse().find(m => (m[0] & 0xF0) === 0xC0)?.[1]
+  const answerReads = async () => {
+    for (let i = 0; i < 10; i++) {
+      await flush()
+      while (link.pendingReads.length) link.pendingReads.shift()!(lastProgram() === 19 ? [0, 0, 0, 0, 0, 0, 0, 0] : MASKS)
+    }
+  }
+  const started = c.start()
+  await answerReads()
+  await started
+  link.sent = []
+  c.dispatch('nextSong')
+  c.dispatch('nextSong')
+  expect(last().position).toEqual({ songIndex: 2, partIndex: 0 })
+  // a cena da música 1 pode sair, mas nenhum group dela pode ser aplicado depois da cena da música 2
+  await answerReads()
+  await c.whenIdle()
+  const scene2 = sceneSelectMessages(0, 30)
+  const idx = link.sent.findIndex(m => JSON.stringify(m) === JSON.stringify(scene2[2])) - 2 // o Program Change é o que identifica a cena
+  expect(idx).toBeGreaterThanOrEqual(0)
+  expect(link.sent.slice(idx)).toEqual([...scene2, ...applyGroupMessages(MASKS[2])])
+  expect(last().warning).toBeNull()
+})
+
+test('desconectar mostra aviso; reconectar reenvia cena e group', async () => {
+  const { c, link, last } = setup(songs)
+  await c.start()
+  c.tapPart(1)
+  await c.whenIdle()
+  link.setStatus('disconnected')
+  expect(last().status).toBe('disconnected')
+  expect(last().warning).toBe('Teclado desconectado')
+  link.sent = []
+  link.setStatus('connected')
+  await c.whenIdle()
+  expect(link.sent).toEqual([...sceneSelectMessages(0, 10), ...applyGroupMessages(MASKS[2])])
+  expect(last().warning).toBeNull()
+})
+
+test('setlist vazia não quebra', async () => {
+  const { c, link } = setup([])
+  await c.start()
+  c.dispatch('nextPart')
+  await c.whenIdle()
+  expect(link.sent).toEqual([])
+})
