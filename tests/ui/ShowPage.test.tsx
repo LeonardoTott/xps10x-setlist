@@ -1,0 +1,69 @@
+import 'fake-indexeddb/auto'
+import { render, screen, fireEvent, waitFor } from '@testing-library/preact'
+import { ShowPage } from '../../src/ui/pages/ShowPage'
+import { initStore } from '../../src/ui/store'
+import { emptyData, upsertSetlist, upsertSong, type AppData, type Song } from '../../src/data/model'
+import { FakeLink } from '../helpers/fakeLink'
+
+const mk = (id: string, title: string, parts: string[]): Song => ({
+  id, title, scene: 1, parts: parts.map((name, i) => ({ id: `${id}${i}`, name, group: (i % 8) + 1 })),
+})
+
+function data(): AppData {
+  let d = emptyData()
+  d = upsertSong(d, mk('a', 'Evidências', ['Intro', 'Verso', 'Refrão']))
+  d = upsertSong(d, mk('b', 'Fogo e Paixão', ['Intro', 'Refrão']))
+  d = upsertSong(d, mk('c', 'Sozinho', ['Intro']))
+  d = upsertSong(d, mk('d', 'Pais e Filhos', ['Intro']))
+  return upsertSetlist(d, { id: 's', name: 'Sábado', songIds: ['a', 'b', 'c', 'd'] })
+}
+
+const current = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`), pressed: true })
+const song = () => screen.getByRole('heading', { level: 1 }).textContent
+
+beforeEach(async () => { await initStore(data()) })
+
+test('começa na primeira música e parte', async () => {
+  render(<ShowPage setlistId="s" link={new FakeLink()} />)
+  expect(song()).toBe('Evidências')
+  await waitFor(() => current('Intro'))
+})
+
+test('pedal direito (toque) destaca a parte 2', async () => {
+  render(<ShowPage setlistId="s" link={new FakeLink()} />)
+  fireEvent.keyDown(window, { key: 'ArrowRight' })
+  fireEvent.keyUp(window, { key: 'ArrowRight' })
+  await waitFor(() => current('Verso'), { timeout: 1000 })
+})
+
+test('tocar na parte 3 a destaca', async () => {
+  render(<ShowPage setlistId="s" link={new FakeLink()} />)
+  fireEvent.click(screen.getByRole('button', { name: /^Refrão/ }))
+  await waitFor(() => current('Refrão'))
+})
+
+test('Próxima música mostra a música seguinte', async () => {
+  render(<ShowPage setlistId="s" link={new FakeLink()} />)
+  fireEvent.click(screen.getByRole('button', { name: /Próxima música/ }))
+  expect(song()).toBe('Fogo e Paixão')
+})
+
+test('tocar na 4ª música da listagem vai direto para ela', async () => {
+  render(<ShowPage setlistId="s" link={new FakeLink()} />)
+  fireEvent.click(screen.getByRole('button', { name: /4\s*Pais e Filhos/ }))
+  expect(song()).toBe('Pais e Filhos')
+  expect(screen.getByRole('button', { name: /4\s*Pais e Filhos/ }).getAttribute('aria-current')).toBe('true')
+})
+
+test('aviso aparece em destaque', async () => {
+  const link = new FakeLink()
+  render(<ShowPage setlistId="s" link={link} />)
+  link.setStatus('disconnected')
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Teclado desconectado')
+})
+
+test('sem botões de edição', () => {
+  render(<ShowPage setlistId="s" link={new FakeLink()} />)
+  expect(screen.queryByRole('button', { name: /Editar|Apagar/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: /Editar|Apagar/ })).toBeNull()
+})

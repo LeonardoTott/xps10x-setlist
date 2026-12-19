@@ -68,3 +68,12 @@ test('desconexão e reconexão mudam o status', () => {
   access.onstatechange!({})
   expect(seen).toEqual(['disconnected', 'connected'])
 })
+
+test('erros de permissão viram mensagem em português', async () => {
+  const { midiErrorMessage } = await import('../../src/midi/connection')
+  expect(midiErrorMessage(new DOMException('Permission to use Web MIDI API was not granted.', 'NotAllowedError')))
+    .toBe('O Chrome não liberou o acesso ao MIDI. Toque em conectar de novo e permita o acesso aos dispositivos MIDI.')
+  expect(midiErrorMessage(new DOMException('x', 'SecurityError')))
+    .toBe('O Chrome não liberou o acesso ao MIDI. Toque em conectar de novo e permita o acesso aos dispositivos MIDI.')
+  expect(midiErrorMessage(new Error('Este navegador não tem Web MIDI. Use o Chrome.'))).toBe('Este navegador não tem Web MIDI. Use o Chrome.')
+})

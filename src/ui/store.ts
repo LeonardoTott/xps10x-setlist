@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { AppData } from '../data/model'
 import { loadData, saveData } from '../data/storage'
-import { connectXps, type ConnStatus, type XpsLink } from '../midi/connection'
+import { connectXps, midiErrorMessage, type ConnStatus, type XpsLink } from '../midi/connection'
 
 let data: AppData | null = null
 const dataListeners = new Set<() => void>()
@@ -53,7 +53,7 @@ export async function connect(): Promise<void> {
     link.onStatus(status => setXps(status === 'connected' ? { status, error: null } : { status }))
     setXps({ link, status: link.status, error: link.status === 'connected' ? null : 'Teclado não encontrado. Confira o cabo USB e se o USB Driver está em GENERIC.' })
   } catch (e) {
-    setXps({ error: e instanceof Error ? e.message : String(e) })
+    setXps({ error: midiErrorMessage(e) })
   }
 }
 

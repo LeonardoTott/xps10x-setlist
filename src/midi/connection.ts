@@ -91,3 +91,11 @@ export async function connectXps(): Promise<XpsConnection> {
   const access = await navigator.requestMIDIAccess({ sysex: true })
   return new XpsConnection(access)
 }
+
+/** Explica em português por que a conexão MIDI falhou. */
+export function midiErrorMessage(e: unknown): string {
+  if (e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) {
+    return 'O Chrome não liberou o acesso ao MIDI. Toque em conectar de novo e permita o acesso aos dispositivos MIDI.'
+  }
+  return e instanceof Error ? e.message : String(e)
+}
