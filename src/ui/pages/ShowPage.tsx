@@ -61,7 +61,7 @@ export function ShowPage(props: { setlistId: string; link: XpsLink }) {
   // guarda a posição para retomar se o show for fechado sem querer (gesto de voltar, recarregar)
   useEffect(() => { sessionStorage.setItem(resumeKey(props.setlistId), JSON.stringify(view.position)) }, [view.position, props.setlistId])
   const leaving = useRef(false)
-  useEffect(() => setLeaveGuard(() => leaving.current || confirm('Sair do show?')), [])
+  useEffect(() => setLeaveGuard(() => songs.length === 0 || leaving.current || confirm('Sair do show?')), [songs])
   useEffect(() => { currentItem.current?.scrollIntoView?.({ block: 'nearest' }) }, [view.position.songIndex])
 
   function exit() {
@@ -76,7 +76,17 @@ export function ShowPage(props: { setlistId: string; link: XpsLink }) {
   }
 
   if (songs.length === 0) {
-    return <main class="page"><p class="empty">Esta setlist não tem músicas.</p><a class="btn" href="#/">Voltar</a></main>
+    const exists = data.setlists.some(s => s.id === props.setlistId)
+    return (
+      <main class="page gate">
+        <p class="empty">
+          {exists
+            ? `A setlist "${setlistName}" ainda não tem músicas. Adicione músicas a ela antes de iniciar o show.`
+            : 'Esta setlist não existe neste navegador. As setlists ficam guardadas no navegador (e no endereço) onde foram criadas.'}
+        </p>
+        <a class="btn" href={exists ? `#/setlist/${props.setlistId}` : '#/'}>{exists ? 'Abrir a setlist' : 'Ver minhas setlists'}</a>
+      </main>
+    )
   }
 
   const { songIndex, partIndex } = view.position

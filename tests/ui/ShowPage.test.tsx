@@ -88,3 +88,28 @@ test('sair pelo botão (confirmado) faz o próximo show começar do início', as
   expect(song()).toBe('Evidências')
   confirmSpy.mockRestore()
 })
+
+test('setlist que não existe neste navegador tem mensagem própria', () => {
+  render(<ShowPage setlistId="nao-existe" link={new FakeLink()} />)
+  expect(screen.getByText(/Esta setlist não existe neste navegador/)).toBeTruthy()
+})
+
+test('setlist vazia tem mensagem própria', async () => {
+  await initStore(upsertSetlist(data(), { id: 'vazia', name: 'Vazia', songIds: [] }))
+  render(<ShowPage setlistId="vazia" link={new FakeLink()} />)
+  expect(screen.getByText('A setlist "Vazia" ainda não tem músicas. Adicione músicas a ela antes de iniciar o show.')).toBeTruthy()
+})
+
+test('sem músicas, sair não pede confirmação', async () => {
+  const { useRoute } = await import('../../src/ui/router')
+  let route: unknown = null
+  const Probe = () => { route = useRoute(); return null }
+  location.hash = '#/show/nao-existe'
+  await new Promise(r => setTimeout(r, 30))
+  const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  render(<><Probe /><ShowPage setlistId="nao-existe" link={new FakeLink()} /></>)
+  location.hash = '#/'
+  await waitFor(() => expect(route).toEqual({ name: 'setlists' }))
+  expect(confirmSpy).not.toHaveBeenCalled()
+  confirmSpy.mockRestore()
+})
