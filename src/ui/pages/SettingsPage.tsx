@@ -2,6 +2,8 @@ import { useState } from 'preact/hooks'
 import type { Settings } from '../../data/model'
 import { exportBackup, importBackup } from '../../data/storage'
 import { updateData, useAppData } from '../store'
+import { IconDownload, IconUpload } from '../icons'
+import { askConfirm } from '../confirm'
 
 export function SettingsPage() {
   const [data, setData] = useAppData()
@@ -24,7 +26,12 @@ export function SettingsPage() {
     if (!file) return
     try {
       const imported = importBackup(await file.text())
-      if (!confirm(`Substituir os dados atuais por este backup (${imported.songs.length} músicas, ${imported.setlists.length} setlists)?`)) return
+      const ok = await askConfirm({
+        title: 'Substituir os dados atuais?',
+        message: `O backup tem ${imported.songs.length === 1 ? '1 música' : `${imported.songs.length} músicas`} e ${imported.setlists.length === 1 ? '1 setlist' : `${imported.setlists.length} setlists`}. As músicas e setlists de agora serão trocadas por ele.`,
+        confirmLabel: 'Substituir dados', tone: 'danger', icon: 'upload',
+      })
+      if (!ok) return
       await setData(imported)
       setMsg({ text: 'Backup importado.', error: false })
     } catch (e) {
@@ -38,7 +45,7 @@ export function SettingsPage() {
     <main class="page">
       <header class="page__head"><h1>Ajustes</h1></header>
 
-      <section class="form">
+      <section class="panel form">
         <h2>Teclado</h2>
         <label class="field field--short">
           <span>Canal de controle das cenas (Scene Control Channel)</span>
@@ -49,7 +56,7 @@ export function SettingsPage() {
         <p class="hint">No XPS-10X: USB Driver em GENERIC e Rx Exclusive em ON.</p>
       </section>
 
-      <section class="form">
+      <section class="panel form">
         <h2>Pedal</h2>
         <label class="field field--short">
           <span>Tempo para "segurar" (ms)</span>
@@ -62,12 +69,12 @@ export function SettingsPage() {
         <p class="hint">Pedal no modo setas ← →, com Continue Sending ligado.</p>
       </section>
 
-      <section class="form">
+      <section class="panel form">
         <h2>Backup</h2>
         <div class="inline-form">
-          <button type="button" class="btn" onClick={download}>Exportar backup</button>
+          <button type="button" class="btn" onClick={download}><IconDownload size={20} />Exportar backup</button>
           <label class="btn btn--quiet">
-            Importar backup
+            <IconUpload size={20} />Importar backup
             <input type="file" accept="application/json,.json" class="sr-only" onChange={e => upload(e.currentTarget.files?.[0])} />
           </label>
         </div>

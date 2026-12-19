@@ -7,6 +7,13 @@ import type { ShowPosition } from '../../show/showState'
 import { navigate, setLeaveGuard } from '../router'
 import { updateData, useAppData } from '../store'
 import { keepScreenOn } from '../wakeLock'
+import { IconExit, IconExpand, IconNext, IconPrev } from '../icons'
+import { askConfirm, isConfirmOpen } from '../confirm'
+
+const confirmExit = () => askConfirm({
+  title: 'Sair do show?',
+  confirmLabel: 'Sair do show', icon: 'exit',
+})
 
 const resumeKey = (setlistId: string) => `xps-show:${setlistId}`
 
@@ -45,8 +52,8 @@ export function ShowPage(props: { setlistId: string; link: XpsLink }) {
   useEffect(() => {
     const pedal = createPedalInterpreter({ holdMs, repeatGapMs }, a => ctrl.current?.dispatch(a))
     const isPedalKey = (k: string) => k === 'ArrowRight' || k === 'ArrowLeft'
-    const down = (e: KeyboardEvent) => { if (isPedalKey(e.key)) { e.preventDefault(); pedal.keyDown(e.key, performance.now(), e.repeat) } }
-    const up = (e: KeyboardEvent) => { if (isPedalKey(e.key)) { e.preventDefault(); pedal.keyUp(e.key, performance.now()) } }
+    const down = (e: KeyboardEvent) => { if (isPedalKey(e.key) && !isConfirmOpen()) { e.preventDefault(); pedal.keyDown(e.key, performance.now(), e.repeat) } }
+    const up = (e: KeyboardEvent) => { if (isPedalKey(e.key) && !isConfirmOpen()) { e.preventDefault(); pedal.keyUp(e.key, performance.now()) } }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     const timer = setInterval(() => pedal.tick(performance.now()), 50)
@@ -61,11 +68,11 @@ export function ShowPage(props: { setlistId: string; link: XpsLink }) {
   // guarda a posição para retomar se o show for fechado sem querer (gesto de voltar, recarregar)
   useEffect(() => { sessionStorage.setItem(resumeKey(props.setlistId), JSON.stringify(view.position)) }, [view.position, props.setlistId])
   const leaving = useRef(false)
-  useEffect(() => setLeaveGuard(() => songs.length === 0 || leaving.current || confirm('Sair do show?')), [songs])
+  useEffect(() => setLeaveGuard(() => songs.length === 0 || leaving.current || confirmExit()), [songs])
   useEffect(() => { currentItem.current?.scrollIntoView?.({ block: 'nearest' }) }, [view.position.songIndex])
 
-  function exit() {
-    if (!confirm('Sair do show?')) return
+  async function exit() {
+    if (!(await confirmExit())) return
     leaving.current = true
     sessionStorage.removeItem(resumeKey(props.setlistId)) // saída de propósito: o próximo show começa do início
     navigate(`/setlist/${props.setlistId}`)
@@ -97,6 +104,7 @@ export function ShowPage(props: { setlistId: string; link: XpsLink }) {
   return (
     <div class="show">
       <aside class="show__list" aria-label={`Músicas de ${setlistName}`}>
+        <p class="show__list-title">{setlistName}</p>
         <ol>
           {songs.map((s, i) => (
             <li key={s.id}>
@@ -115,15 +123,15 @@ export function ShowPage(props: { setlistId: string; link: XpsLink }) {
             {view.status === 'connected' ? 'Teclado conectado' : 'Sem teclado'}
           </span>
           <span class="show__spacer" />
-          <button type="button" class="btn btn--quiet" onClick={fullscreen}>Tela cheia</button>
-          <button type="button" class="btn btn--quiet" onClick={exit}>Sair do show</button>
+          <button type="button" class="btn btn--quiet" aria-label="Tela cheia" onClick={fullscreen}><IconExpand size={20} /><span>Tela cheia</span></button>
+          <button type="button" class="btn btn--quiet" aria-label="Sair do show" onClick={exit}><IconExit size={20} /><span>Sair do show</span></button>
         </div>
 
         {banner && <p class="show__alert" role="alert">{banner}</p>}
 
         <header class="show__head">
           <h1 class="show__title">{song.title}</h1>
-          <span class="show__count">{songIndex + 1} / {songs.length}</span>
+          <span class="show__count"><b>{songIndex + 1}</b> / {songs.length}</span>
         </header>
 
         {song.parts.length === 0 ? (
@@ -142,11 +150,14 @@ export function ShowPage(props: { setlistId: string; link: XpsLink }) {
 
         <nav class="show__nav">
           <button type="button" class="btn show__navbtn" disabled={songIndex === 0} onClick={() => ctrl.current?.dispatch('prevSong')}>
-            ◀ Música anterior
+            <IconPrev size={26} />Música anterior
           </button>
           <button type="button" class="btn show__navbtn show__navbtn--next" disabled={!next} onClick={() => ctrl.current?.dispatch('nextSong')}>
-            <span>Próxima música ▶</span>
-            {next && <span class="show__next-title">{next.title}</span>}
+            <span class="show__next">
+              <span class="show__next-label">Próxima música</span>
+              {next && <span class="show__next-title">{next.title}</span>}
+            </span>
+            <IconNext size={28} />
           </button>
         </nav>
       </main>

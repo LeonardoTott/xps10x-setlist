@@ -17,11 +17,21 @@ export function GroupPads(props: { label: string; value: number; masks?: number[
             onClick={() => props.onChange(g)}
           >
             <span class="pad__num">{g}</span>
-            {parts && <span class="pad__parts">{parts.length ? parts.join(' ') : '—'}</span>}
+            {parts && <span class="pad__parts">{parts.length ? parts.join(',') : '—'}</span>}
           </button>
         )
       })}
     </div>
+  )
+}
+
+/** Número da cena como aparece no visor do teclado. */
+export function SceneTag(props: { scene: number }) {
+  return (
+    <span class="scene" aria-label={`Cena ${props.scene}`}>
+      <span class="scene__label" aria-hidden="true">cena</span>
+      <span class="scene__num" aria-hidden="true">{props.scene}</span>
+    </span>
   )
 }
 

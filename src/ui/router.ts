@@ -23,12 +23,19 @@ export function navigate(path: string) {
   location.hash = '#' + path
 }
 
-let leaveGuard: (() => boolean) | null = null
+type LeaveGuard = () => boolean | Promise<boolean>
+
+let leaveGuard: LeaveGuard | null = null
 let acceptedHash = typeof location !== 'undefined' ? location.hash : ''
 let restoring = false
+/** Endereço que o usuário já confirmou que quer abrir: passa pela guarda sem perguntar de novo. */
+let approvedHash: string | null = null
 
-/** Enquanto ativa, cada saída da tela atual (inclusive o "voltar" do Android) pergunta antes. */
-export function setLeaveGuard(guard: () => boolean): () => void {
+/**
+ * Enquanto ativa, cada saída da tela atual (inclusive o "voltar" do Android) pergunta antes.
+ * A guarda pode responder na hora ou depois (diálogo do app); enquanto pergunta, a tela não muda.
+ */
+export function setLeaveGuard(guard: LeaveGuard): () => void {
   leaveGuard = guard
   acceptedHash = location.hash
   return () => { if (leaveGuard === guard) leaveGuard = null }
@@ -37,15 +44,26 @@ export function setLeaveGuard(guard: () => boolean): () => void {
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(location.hash))
   useEffect(() => {
-    const on = () => {
-      if (restoring) { restoring = false; return }
-      if (leaveGuard && location.hash !== acceptedHash && !leaveGuard()) {
-        restoring = true
-        location.hash = acceptedHash
-        return
-      }
+    const accept = () => {
       acceptedHash = location.hash
       setRoute(parseRoute(location.hash))
+    }
+    const on = () => {
+      if (restoring) { restoring = false; return }
+      if (approvedHash !== null && location.hash === approvedHash) { approvedHash = null; accept(); return }
+      if (!leaveGuard || location.hash === acceptedHash) { accept(); return }
+      const target = location.hash
+      const answer = leaveGuard()
+      if (answer === true) { accept(); return }
+      // volta o endereço para a tela atual enquanto pergunta (ou de vez, se recusou)
+      restoring = true
+      location.hash = acceptedHash
+      if (answer === false) return
+      void answer.then(ok => {
+        if (!ok) return
+        approvedHash = target
+        location.hash = target
+      })
     }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)

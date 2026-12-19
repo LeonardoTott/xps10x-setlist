@@ -1,4 +1,5 @@
 import { ConnectionError, ConnectionPill } from './components'
+import { IconList, IconMusic, IconSliders } from './icons'
 import { SetlistEditPage } from './pages/SetlistEditPage'
 import { SetlistsPage } from './pages/SetlistsPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -25,7 +26,7 @@ function ShowGate({ setlistId }: { setlistId: string }) {
   return (
     <main class="page gate">
       <h1>Conecte o teclado</h1>
-      <p class="hint">Ligue o XPS-10X no tablet pelo cabo USB (porta USB COMPUTER) e toque em conectar. O Chrome vai pedir permissão para usar MIDI.</p>
+      <p class="page__sub">Ligue o XPS-10X no tablet pelo cabo USB (porta USB COMPUTER) e toque em conectar. O Chrome vai pedir permissão para usar MIDI.</p>
       <ConnectionError />
       <div class="inline-form">
         <button type="button" class="btn btn--primary" onClick={() => xps.connect()}>Conectar teclado</button>
@@ -41,16 +42,16 @@ export function App() {
   const tab = route.name === 'song' || route.name === 'songs' ? 'songs' : route.name === 'settings' ? 'settings' : 'setlists'
   return (
     <div class="shell">
-      <nav class="topbar">
-        <span class="brand">Setlist XPS-10X</span>
-        <div class="tabs">
-          <a href="#/" aria-current={tab === 'setlists' ? 'page' : undefined}>Setlists</a>
-          <a href="#/songs" aria-current={tab === 'songs' ? 'page' : undefined}>Músicas</a>
-          <a href="#/settings" aria-current={tab === 'settings' ? 'page' : undefined}>Ajustes</a>
-        </div>
+      <header class="topbar">
+        <span class="brand"><span class="brand__mark" aria-hidden="true" />Setlist <span class="brand__model">XPS-10X</span></span>
         <ConnectionPill />
-      </nav>
+      </header>
       <Page route={route} />
+      <nav class="tabs" aria-label="Seções">
+        <a href="#/" aria-current={tab === 'setlists' ? 'page' : undefined}><IconList size={22} />Setlists</a>
+        <a href="#/songs" aria-current={tab === 'songs' ? 'page' : undefined}><IconMusic size={22} />Músicas</a>
+        <a href="#/settings" aria-current={tab === 'settings' ? 'page' : undefined}><IconSliders size={22} />Ajustes</a>
+      </nav>
     </div>
   )
 }

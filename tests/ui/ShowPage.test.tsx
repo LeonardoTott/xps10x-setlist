@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
-import { render, screen, fireEvent, waitFor } from '@testing-library/preact'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/preact'
+import { ConfirmHost } from '../../src/ui/confirm'
 import { ShowPage } from '../../src/ui/pages/ShowPage'
 import { initStore } from '../../src/ui/store'
 import { emptyData, upsertSetlist, upsertSong, type AppData, type Song } from '../../src/data/model'
@@ -78,15 +79,28 @@ test('reabrir o show depois de sair sem querer retoma a música', async () => {
   expect(song()).toBe('Sozinho')
 })
 
-test('sair pelo botão (confirmado) faz o próximo show começar do início', async () => {
-  const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
-  const first = render(<ShowPage setlistId="s" link={new FakeLink()} />)
+test('sair pelo botão (confirmado no diálogo) faz o próximo show começar do início', async () => {
+  const first = render(<><ShowPage setlistId="s" link={new FakeLink()} /><ConfirmHost /></>)
   fireEvent.click(screen.getByRole('button', { name: /3\s*Sozinho/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Sair do show' }))
+  const dialog = await screen.findByRole('alertdialog', { name: 'Sair do show?' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Sair do show' }))
+  await waitFor(() => expect(sessionStorage.getItem('xps-show:s')).toBeNull())
   first.unmount()
   render(<ShowPage setlistId="s" link={new FakeLink()} />)
   expect(song()).toBe('Evidências')
-  confirmSpy.mockRestore()
+})
+
+test('cancelar no diálogo continua no show, e o pedal não age com o diálogo aberto', async () => {
+  render(<><ShowPage setlistId="s" link={new FakeLink()} /><ConfirmHost /></>)
+  fireEvent.click(screen.getByRole('button', { name: 'Sair do show' }))
+  const dialog = await screen.findByRole('alertdialog')
+  fireEvent.keyDown(window, { key: 'ArrowRight' })
+  fireEvent.keyUp(window, { key: 'ArrowRight' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  await waitFor(() => current('Intro'))
+  expect(song()).toBe('Evidências')
 })
 
 test('setlist que não existe neste navegador tem mensagem própria', () => {
