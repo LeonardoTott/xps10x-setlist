@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native'
+import { createContext, use, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native'
+import { router } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { partsInMask } from '../midi/protocol'
 import { useXps } from '../state/store'
-import { IconSearch, type IconType } from './icons'
+import { IconBack, IconSearch, type IconType } from './icons'
 import { colors, fonts, radius, useIsNarrow } from './theme'
 
 type Tone = 'default' | 'primary' | 'quiet' | 'danger' | 'solidDanger'
@@ -18,6 +19,8 @@ const TONES: Record<Tone, { bg: string; pressed: string; border: string; fg: str
 
 export function Button(props: {
   label: string
+  /** Descrição para leitores de tela, quando o texto do botão não basta. */
+  name?: string
   onPress: () => void
   icon?: IconType
   tone?: Tone
@@ -30,7 +33,7 @@ export function Button(props: {
   const tone = TONES[props.tone ?? 'default']
   const Icon = props.icon
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={props.label} disabled={props.disabled}
+    <Pressable accessibilityRole="button" accessibilityLabel={props.name ?? props.label} disabled={props.disabled}
       onPress={() => { props.onPress() }}
       style={({ pressed }) => [
         s.btn, props.small && s.btnSmall, props.iconOnly && s.btnIcon,
@@ -71,20 +74,92 @@ export function SearchInput(props: { placeholder: string; value: string; onChang
   )
 }
 
+/** Rolagem da página, para quem precisa rolar durante um arraste. */
+export interface PageScroll {
+  /** Posição atual da rolagem. */
+  offset(): number
+  scrollBy(dy: number): void
+  /** Topo e base da área visível, em coordenadas da janela. */
+  measure(cb: (top: number, bottom: number) => void): void
+}
+const PageScrollContext = createContext<PageScroll | null>(null)
+export const usePageScroll = () => use(PageScrollContext)
+
 /** Tela rolável com a largura de leitura do app. */
 export function Page(props: { children: ReactNode }) {
   const narrow = useIsNarrow()
+  const view = useRef<ComponentRef<typeof ScrollView>>(null)
+  const frame = useRef<ComponentRef<typeof View>>(null)
+  const pos = useRef({ y: 0, content: 0, visible: 0 })
+  const scroll = useMemo<PageScroll>(() => ({
+    offset: () => pos.current.y,
+    scrollBy(dy) {
+      const p = pos.current
+      p.y = Math.max(0, Math.min(p.content - p.visible, p.y + dy))
+      view.current?.scrollTo({ y: p.y, animated: false })
+    },
+    measure: cb => frame.current?.measureInWindow((_x, y, _w, h) => cb(y, y + h)),
+  }), [])
   return (
-    <ScrollView style={s.page} keyboardShouldPersistTaps="handled"
-      contentContainerStyle={[s.pageContent, narrow && s.pageContentNarrow]}>
-      {props.children}
-    </ScrollView>
+    <KeyboardAvoidingView behavior="padding" style={s.page}>
+      <View ref={frame} collapsable={false} style={s.page} onLayout={e => { pos.current.visible = e.nativeEvent.layout.height }}>
+        <ScrollView ref={view} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
+          onScroll={e => { pos.current.y = e.nativeEvent.contentOffset.y }}
+          onContentSizeChange={(_w, h) => { pos.current.content = h }}
+          contentContainerStyle={[s.pageContent, narrow && s.pageContentNarrow]}>
+          <PageScrollContext value={scroll}>{props.children}</PageScrollContext>
+        </ScrollView>
+      </View>
+    </KeyboardAvoidingView>
   )
 }
 
 /** Moldura das telas que abrem por cima das abas. */
 export function Screen(props: { children: ReactNode }) {
-  return <SafeAreaView style={s.screen}>{props.children}</SafeAreaView>
+  return (
+    <SafeAreaView style={s.screen}>
+      <TopBar back />
+      {props.children}
+    </SafeAreaView>
+  )
+}
+
+/** Barra do topo: marca (ou voltar) e o estado do teclado. */
+export function TopBar(props: { back?: boolean }) {
+  const narrow = useIsNarrow()
+  return (
+    <View style={[s.topbar, narrow && s.topbarNarrow]}>
+      {props.back
+        ? <Button label="Voltar" icon={IconBack} tone="quiet" small onPress={() => router.back()} style={s.topbarBack} />
+        : (
+          <View style={s.brand}>
+            <View style={s.brandMark}><View style={s.brandLed} /></View>
+            <Text style={s.brandText}>Setlist{!narrow && <Text style={s.brandModel}> XPS-10X</Text>}</Text>
+          </View>
+        )}
+      <ConnectionPill />
+    </View>
+  )
+}
+
+/** Lista agrupada em um bloco. */
+export function ListBox(props: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[s.list, props.style]}>{props.children}</View>
+}
+
+/** Parte tocável de uma linha de lista. */
+export function RowMain(props: { children: ReactNode; label: string; onPress: () => void; style?: StyleProp<ViewStyle> }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={props.label} onPress={() => { props.onPress() }}
+      style={({ pressed }) => [s.rowMain, pressed && s.rowPressed, props.style]}>
+      {props.children}
+    </Pressable>
+  )
+}
+
+/** Botões do fim da tela. */
+export function Actions(props: { children: ReactNode }) {
+  return <View style={s.actions}>{props.children}</View>
 }
 
 export function PageHead(props: { title: string; sub?: string; children?: ReactNode }) {
@@ -214,6 +289,18 @@ const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.palco },
   pageContent: { width: '100%', maxWidth: 880, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 28, paddingBottom: 40, gap: 24 },
   pageContentNarrow: { paddingHorizontal: 16, paddingTop: 20, gap: 20 },
+  topbar: { minHeight: 64, paddingHorizontal: 24, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderBottomWidth: 1, borderColor: colors.fresta, backgroundColor: colors.palco },
+  topbarNarrow: { paddingHorizontal: 16 },
+  topbarBack: { marginLeft: -14 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandMark: { width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: colors.frestaForte, backgroundColor: colors.chassiAlto, alignItems: 'center', justifyContent: 'center' },
+  brandLed: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.led },
+  brandText: { color: colors.papel, fontFamily: fonts.tituloForte, fontSize: 23 },
+  brandModel: { color: colors.grafite, fontFamily: fonts.titulo },
+  list: { backgroundColor: colors.chassi, borderColor: colors.fresta, borderWidth: 1, borderRadius: radius.bloco },
+  rowMain: { flex: 1, minWidth: 0, minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, paddingHorizontal: 16, borderRadius: radius.bloco },
+  rowPressed: { backgroundColor: colors.chassiAlto },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, borderTopWidth: 1, borderColor: colors.fresta, paddingTop: 24 },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
   headText: { flexShrink: 1 },
   h1: { color: colors.papel, fontFamily: fonts.tituloForte, fontSize: 42, lineHeight: 46 },

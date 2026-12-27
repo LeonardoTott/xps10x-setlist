@@ -1,0 +1,34 @@
+import { fireEvent, render, screen } from '@testing-library/react-native'
+import { emptyData } from '../../src/data/model'
+import { initStore } from '../../src/state/store'
+import { SongsScreen } from '../../src/ui/screens/SongsScreen'
+import { matches } from '../../src/ui/search'
+import { nav } from '../helpers/router'
+
+jest.mock('expo-router', () => require('../helpers/router').routerMock)
+
+test('busca ignora acento, maiúsculas e ordem das palavras', () => {
+  expect(matches('evidencias', 'Evidências')).toBe(true)
+  expect(matches('perdido tempo', 'Tempo Perdido')).toBe(true)
+  expect(matches('', 'qualquer')).toBe(true)
+  expect(matches('sozinho', 'Tempo Perdido')).toBe(false)
+})
+
+test('filtra a lista pelo nome e abre a música', async () => {
+  const d = emptyData()
+  d.songs = [
+    { id: 'a', title: 'Evidências', scene: 3, parts: [] },
+    { id: 'b', title: 'Sozinho', artist: 'Caetano Veloso', scene: 4, parts: [] },
+  ]
+  await initStore(d)
+  await render(<SongsScreen />)
+  const search = screen.getByLabelText('Buscar música')
+  await fireEvent.changeText(search, 'evid')
+  expect(screen.getByText('Evidências')).toBeOnTheScreen()
+  expect(screen.queryByText('Sozinho')).toBeNull()
+  await fireEvent.changeText(search, 'xyz')
+  expect(screen.getByText('Nenhuma música encontrada para "xyz".')).toBeOnTheScreen()
+  await fireEvent.press(screen.getByRole('button', { name: 'Limpar busca' }))
+  await fireEvent.press(screen.getByText('Sozinho'))
+  expect(nav.push).toHaveBeenCalledWith('/song/b')
+})

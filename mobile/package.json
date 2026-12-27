@@ -44,7 +44,7 @@
     "prebuild": "expo prebuild -p android",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "apk": "cd android && .\\gradlew.bat :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -Pexpo.android.cmakeObjectPathMax=200 --parallel --console=plain"
+    "apk": "cd android && .\\gradlew.bat :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -Pexpo.android.cmakeObjectPathMax=250 --parallel --console=plain"
   },
   "private": true,
   "jest": {
@@ -53,6 +53,7 @@
       "<rootDir>/tests/**/*.test.ts?(x)"
     ],
     "setupFiles": [
+      "<rootDir>/node_modules/react-native-gesture-handler/jestSetup.js",
       "<rootDir>/tests/setup.js"
     ]
   },
