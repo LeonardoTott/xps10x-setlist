@@ -1,0 +1,150 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { emptyData, upsertSetlist, upsertSong, type AppData, type Song } from '../../src/data/model'
+import type { PedalAction } from '../../src/pedal/pedal'
+import { loadResume } from '../../src/show/resume'
+import { initStore } from '../../src/state/store'
+import { ConfirmHost } from '../../src/ui/confirm'
+import { ShowScreen } from '../../src/ui/screens/ShowScreen'
+import { FakeLink } from '../helpers/fakeLink'
+import { nav } from '../helpers/router'
+
+jest.mock('expo-router', () => require('../helpers/router').routerMock)
+jest.mock('expo-keep-awake', () => ({ useKeepAwake: jest.fn() }))
+const mockPedal = { enabled: false, act: (_: PedalAction) => {} }
+jest.mock('../../src/pedal/usePedalKeys', () => ({
+  usePedalKeys: (o: { enabled: boolean }, cb: (a: PedalAction) => void) => { mockPedal.enabled = o.enabled; mockPedal.act = cb },
+}))
+
+const mk = (id: string, title: string, parts: string[]): Song => ({
+  id, title, scene: 1, parts: parts.map((name, i) => ({ id: `${id}${i}`, name, group: (i % 8) + 1 })),
+})
+function data(): AppData {
+  let d = emptyData()
+  d = upsertSong(d, mk('a', 'Evidências', ['Intro', 'Verso', 'Refrão']))
+  d = upsertSong(d, mk('b', 'Fogo e Paixão', ['Intro', 'Refrão']))
+  d = upsertSong(d, mk('c', 'Sozinho', ['Intro']))
+  d = upsertSong(d, mk('d', 'Pais e Filhos', ['Intro']))
+  return upsertSetlist(d, { id: 's', name: 'Sábado', songIds: ['a', 'b', 'c', 'd'] })
+}
+
+const show = (id = 's', link = new FakeLink()) => render(<><ShowScreen setlistId={id} link={link} /><ConfirmHost /></>)
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const press = (name: string | RegExp) => fireEvent.press(button(name))
+const song = () => screen.getByTestId('show-title').props.children
+const settle = () => act(async () => { await new Promise(r => setTimeout(r, 200)) })
+
+beforeEach(async () => {
+  nav.reset()
+  await AsyncStorage.clear()
+  await loadResume()
+  await initStore(data())
+})
+
+test('começa na primeira música e parte', async () => {
+  await show()
+  expect(song()).toBe('Evidências')
+  expect(button(/^Intro/)).toBeSelected()
+})
+
+test('o pedal muda de parte e de música', async () => {
+  await show()
+  await act(async () => mockPedal.act('nextPart'))
+  expect(button(/^Verso/)).toBeSelected()
+  await act(async () => mockPedal.act('nextSong'))
+  expect(song()).toBe('Fogo e Paixão')
+})
+
+test('tocar na parte 3 a destaca', async () => {
+  await show()
+  await press(/^Refrão/)
+  expect(button(/^Refrão/)).toBeSelected()
+  expect(button(/^Intro/)).not.toBeSelected()
+})
+
+test('Próxima música e Música anterior', async () => {
+  await show()
+  expect(button('Música anterior')).toBeDisabled()
+  await press(/^Próxima música/)
+  expect(song()).toBe('Fogo e Paixão')
+  await press('Música anterior')
+  expect(song()).toBe('Evidências')
+})
+
+test('tocar na 4ª música da listagem vai direto para ela', async () => {
+  await show()
+  await press('4, Pais e Filhos')
+  expect(song()).toBe('Pais e Filhos')
+  expect(button('4, Pais e Filhos')).toBeSelected()
+  expect(button('Próxima música')).toBeDisabled()
+})
+
+test('avisa quando o cabo cai e para de avisar quando volta', async () => {
+  const link = new FakeLink()
+  await show('s', link)
+  await act(async () => link.setStatus('disconnected'))
+  expect(screen.getByRole('alert')).toHaveTextContent('Teclado desconectado')
+  await act(async () => link.setStatus('connected'))
+  await settle()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('sem botões de edição', async () => {
+  await show()
+  expect(screen.queryByRole('button', { name: /Editar|Apagar/ })).toBeNull()
+})
+
+test('reabrir o show depois de fechar sem querer retoma a música', async () => {
+  const first = await show()
+  await press('3, Sozinho')
+  await first.unmount()
+  await show()
+  expect(song()).toBe('Sozinho')
+})
+
+test('sair pelo botão (confirmado) fecha e o próximo show começa do início', async () => {
+  const first = await show()
+  await press('3, Sozinho')
+  await press('Sair do show')
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Sair do show' }).at(-1)!)
+  await act(async () => {})
+  expect(nav.allow).toHaveBeenCalled()
+  expect(nav.back).toHaveBeenCalledTimes(1)
+  await first.unmount()
+  await show()
+  expect(song()).toBe('Evidências')
+})
+
+test('o voltar do Android pergunta; cancelar continua no show', async () => {
+  await show()
+  let left!: jest.Mock
+  await act(async () => { left = nav.pressBack() })
+  expect(screen.getByText('Sair do show?')).toBeOnTheScreen()
+  await press('Cancelar')
+  await act(async () => {})
+  expect(left).not.toHaveBeenCalled()
+  expect(song()).toBe('Evidências')
+  await act(async () => { left = nav.pressBack() })
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Sair do show' }).at(-1)!)
+  await act(async () => {})
+  expect(left).toHaveBeenCalledTimes(1)
+})
+
+test('o pedal fica desligado com o diálogo aberto', async () => {
+  await show()
+  expect(mockPedal.enabled).toBe(true)
+  await act(async () => { nav.pressBack() })
+  expect(mockPedal.enabled).toBe(false)
+  await press('Cancelar')
+  expect(mockPedal.enabled).toBe(true)
+})
+
+test('setlist que não existe e setlist vazia têm mensagens próprias e saem sem perguntar', async () => {
+  const first = await show('nao-existe')
+  expect(screen.getByText('Esta setlist não existe mais.')).toBeOnTheScreen()
+  expect(nav.pressBack()).toHaveBeenCalled()
+  await first.unmount()
+  await initStore(upsertSetlist(data(), { id: 'vazia', name: 'Vazia', songIds: [] }))
+  await show('vazia')
+  expect(screen.getByText('A setlist "Vazia" ainda não tem músicas. Adicione músicas a ela antes de iniciar o show.')).toBeOnTheScreen()
+})
