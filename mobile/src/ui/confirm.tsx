@@ -76,7 +76,7 @@ const s = StyleSheet.create({
   layer: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16, backgroundColor: 'rgba(5, 7, 12, 0.72)' },
   dialog: { width: '100%', maxWidth: 440, gap: 10, padding: 24, borderRadius: 24, borderWidth: 1, borderColor: colors.frestaForte, backgroundColor: colors.chassi },
   icon: { width: 48, height: 48, borderRadius: 14, marginBottom: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ledFundo },
-  title: { color: colors.papel, fontFamily: fonts.tituloForte, fontSize: 30, lineHeight: 34 },
+  title: { color: colors.papel, fontFamily: fonts.tituloForte, fontSize: 30, lineHeight: 36 },
   message: { color: colors.grafite, fontFamily: fonts.texto, fontSize: 17, lineHeight: 24 },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 16 },
   actionsNarrow: { flexDirection: 'column-reverse' },
