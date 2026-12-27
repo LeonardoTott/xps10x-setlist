@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Setlist XPS-10X",
+    "slug": "xps10x-setlist",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.xps10x.setlist",
+      "versionCode": 1,
+      "permissions": [],
+      "adaptiveIcon": {
+        "backgroundColor": "#0f131c",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "scheme": "xps10xsetlist",
+    "platforms": [
+      "android"
+    ],
+    "backgroundColor": "#0f131c"
+  }
+}
