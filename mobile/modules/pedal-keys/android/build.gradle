@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.xps10x.pedalkeys'
+version = '1.0.0'
+
+android {
+  namespace "com.xps10x.pedalkeys"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
