@@ -43,7 +43,8 @@
     "android": "expo run:android",
     "prebuild": "expo prebuild -p android",
     "test": "jest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "apk": "cd android && .\\gradlew.bat :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -Pexpo.android.cmakeObjectPathMax=200 --parallel --console=plain"
   },
   "private": true,
   "jest": {

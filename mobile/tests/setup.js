@@ -9,3 +9,8 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   }
   return { __esModule: true, default: storage }
 })
+
+// módulo nativo: só existe no aparelho
+jest.mock('react-native-midi-api', () => ({ requestMIDIAccess: jest.fn(async () => { throw new Error('No MIDI access available') }) }))
+
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default)
