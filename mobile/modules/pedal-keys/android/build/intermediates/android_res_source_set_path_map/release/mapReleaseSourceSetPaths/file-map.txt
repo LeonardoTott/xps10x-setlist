@@ -1,9 +1,0 @@
-com.xps10x.pedalkeys.pedal-keys-pngs-0 C:\AppCenasXPS10X\mobile\modules\pedal-keys\android\build\generated\res\pngs\release
-com.xps10x.pedalkeys.pedal-keys-updated_navigation_xml-1 C:\AppCenasXPS10X\mobile\modules\pedal-keys\android\build\generated\updated_navigation_xml\release
-com.xps10x.pedalkeys.pedal-keys-mergeReleaseResources-2 C:\AppCenasXPS10X\mobile\modules\pedal-keys\android\build\intermediates\incremental\release\mergeReleaseResources\merged.dir
-com.xps10x.pedalkeys.pedal-keys-mergeReleaseResources-3 C:\AppCenasXPS10X\mobile\modules\pedal-keys\android\build\intermediates\incremental\release\mergeReleaseResources\stripped.dir
-com.xps10x.pedalkeys.pedal-keys-release-4 C:\AppCenasXPS10X\mobile\modules\pedal-keys\android\build\intermediates\merged_res\release\mergeReleaseResources
-com.xps10x.pedalkeys.pedal-keys-release-5 C:\AppCenasXPS10X\mobile\modules\pedal-keys\android\build\intermediates\packaged_res\release\packageReleaseResources
-com.xps10x.pedalkeys.pedal-keys-main-6 C:\AppCenasXPS10X\mobile\modules\pedal-keys\android\src\main\res
-com.xps10x.pedalkeys.pedal-keys-release-7 C:\AppCenasXPS10X\mobile\modules\pedal-keys\android\src\release\res
-gradleHome-0 C:\Users\Leonardo\.gradle
