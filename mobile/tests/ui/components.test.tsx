@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native'
 import { emptyData } from '../../src/data/model'
 import { connect, initStore, resetStoreForTests } from '../../src/state/store'
-import { ConnectionError, ConnectionPill, GroupPads } from '../../src/ui/components'
+import { GroupPads, TopBar } from '../../src/ui/components'
 import { act } from '@testing-library/react-native'
 import { FakeLink } from '../helpers/fakeLink'
 
@@ -25,11 +25,11 @@ test('GroupPads marca o group atual, mostra as partes e avisa a escolha', async 
   expect(onChange).toHaveBeenCalledWith(5)
 })
 
-test('o indicador acompanha o cabo, e o erro some ao conectar', async () => {
+test('o topo mostra o estado do cabo; tocar em conectar sem teclado explica o problema; o erro some ao conectar', async () => {
   const link = new ManagedFake()
   link.status = 'disconnected'
   mockLink.current = link
-  await render(<><ConnectionPill /><ConnectionError /></>)
+  await render(<TopBar />)
   await act(async () => { await connect() })
   expect(screen.getByRole('button', { name: 'Conectar teclado' })).toBeOnTheScreen()
   expect(screen.getByText(/^Teclado não encontrado/)).toBeOnTheScreen()

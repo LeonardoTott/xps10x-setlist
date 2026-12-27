@@ -97,3 +97,10 @@ test('registra em hexadecimal o que o teclado manda, sem o sinal de presença', 
   expect(screen.queryByText('FE')).toBeNull()
   expect(screen.queryByText('F8')).toBeNull()
 })
+
+test('Voltar fecha a tela', async () => {
+  const onBack = jest.fn()
+  await render(<DiagnosticScreen link={null} error={null} onRetry={() => {}} onBack={onBack} />)
+  await press('Voltar')
+  expect(onBack).toHaveBeenCalledTimes(1)
+})

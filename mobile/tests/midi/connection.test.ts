@@ -87,6 +87,19 @@ test('retry() tenta abrir de novo e limpa o erro', async () => {
   expect(c.error).toBeNull()
 })
 
+test('retry() com a porta ainda abrindo espera, sem abrir de novo', async () => {
+  const f = fakeAccess(['JUNO-D'])
+  const d = deferred()
+  f.outputs.get('o0')!.openResult = () => d.promise
+  const c = f.connect()
+  const again = c.retry()
+  await flush()
+  d.resolve()
+  await again
+  expect(c.status).toBe('connected')
+  expect(f.outputs.get('o0')!.opens).toBe(1)
+})
+
 test('cabo sai enquanto a porta está abrindo: continua desconectado', async () => {
   const f = fakeAccess(['JUNO-D'])
   const d = deferred()

@@ -124,10 +124,11 @@ export function Screen(props: { children: ReactNode }) {
   )
 }
 
-/** Barra do topo: marca (ou voltar) e o estado do teclado. */
+/** Barra do topo: marca (ou voltar), estado do teclado e, se a conexão falhou, o motivo. */
 export function TopBar(props: { back?: boolean }) {
   const narrow = useIsNarrow()
   return (
+    <>
     <View style={[s.topbar, narrow && s.topbarNarrow]}>
       {props.back
         ? <Button label="Voltar" icon={IconBack} tone="quiet" small onPress={() => router.back()} style={s.topbarBack} />
@@ -139,6 +140,8 @@ export function TopBar(props: { back?: boolean }) {
         )}
       <ConnectionPill />
     </View>
+    <ConnectionError />
+    </>
   )
 }
 
@@ -268,7 +271,7 @@ export function ConnectionPill() {
 
 export function ConnectionError() {
   const x = useXps()
-  return x.error && x.status !== 'connected' ? <Notice error text={x.error} /> : null
+  return x.error && x.status !== 'connected' ? <View style={s.connError}><Notice error text={x.error} /></View> : null
 }
 
 const s = StyleSheet.create({
@@ -291,6 +294,7 @@ const s = StyleSheet.create({
   pageContentNarrow: { paddingHorizontal: 16, paddingTop: 20, gap: 20 },
   topbar: { minHeight: 64, paddingHorizontal: 24, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderBottomWidth: 1, borderColor: colors.fresta, backgroundColor: colors.palco },
   topbarNarrow: { paddingHorizontal: 16 },
+  connError: { paddingHorizontal: 16, paddingTop: 12 },
   topbarBack: { marginLeft: -14 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   brandMark: { width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: colors.frestaForte, backgroundColor: colors.chassiAlto, alignItems: 'center', justifyContent: 'center' },

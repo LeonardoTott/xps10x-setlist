@@ -11,7 +11,7 @@ import { usePedalKeys } from '../../pedal/usePedalKeys'
 import { clearPosition, savedPosition, savePosition } from '../../show/resume'
 import { ShowController, type ShowView } from '../../show/showController'
 import { updateData, useAppData, useXps } from '../../state/store'
-import { Button, ConnectionError, Empty, Page, PageHead, Screen, StatusPill } from '../components'
+import { Button, Empty, Page, PageHead, Screen, StatusPill } from '../components'
 import { askConfirm, useConfirmOpen } from '../confirm'
 import { IconBack, IconChevron, IconExit } from '../icons'
 import { colors, fonts, radius, useIsNarrow } from '../theme'
@@ -24,7 +24,6 @@ export function ShowGate(props: { setlistId: string }) {
     <Screen>
       <Page>
         <PageHead title="Conecte o teclado" sub="Ligue o XPS-10X no aparelho pelo cabo USB (porta USB COMPUTER) e toque em conectar." />
-        <ConnectionError />
         <Button label="Tentar de novo" tone="primary" style={s.start} onPress={() => { void xps.connect() }} />
       </Page>
     </Screen>

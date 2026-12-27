@@ -29,6 +29,7 @@ export class XpsConnection implements XpsLink {
   readonly ready: Promise<void>
   /** Portas do teclado presentes agora, já abertas ou abrindo. */
   private target: Ports | null = null
+  private opening: Promise<void> | null = null
   private statusCbs = new Set<(s: ConnStatus) => void>()
   private msgCbs = new Set<(d: Uint8Array) => void>()
 
@@ -40,6 +41,7 @@ export class XpsConnection implements XpsLink {
   /** Tenta abrir de novo as portas (ex.: outro app estava usando o teclado). */
   retry(): Promise<void> {
     if (this.status === 'connected') return Promise.resolve()
+    if (this.target && this.opening) return this.opening // ainda abrindo: abrir de novo disputaria a porta
     this.target = null
     return this.pickPorts()
   }
@@ -59,17 +61,23 @@ export class XpsConnection implements XpsLink {
 
     const ports: Ports = { output, input }
     this.target = ports
+    const opening = this.open(ports).finally(() => { if (this.opening === opening) this.opening = null })
+    this.opening = opening
+    await opening
+  }
+
+  private async open(ports: Ports): Promise<void> {
     try {
       // uma de cada vez: abrir as duas juntas abriria o aparelho duas vezes
-      await output.open()
-      await input.open()
+      await ports.output.open()
+      await ports.input.open()
     } catch {
       if (this.target !== ports) return
       this.error = MSG_OPEN_FAILED
       return
     }
     if (this.target !== ports) return // o cabo saiu ou trocou de porta enquanto abria
-    input.onmidimessage = e => { this.msgCbs.forEach(cb => cb(e.data)) }
+    ports.input.onmidimessage = e => { this.msgCbs.forEach(cb => cb(e.data)) }
     this.setStatus('connected')
   }
 

@@ -4,7 +4,7 @@ import { router, usePreventRemove } from 'expo-router'
 import { deleteSong, newId, upsertSong, type Part, type Song } from '../../data/model'
 import { applyGroupMessages, partsInMask, sceneSelectMessages } from '../../midi/protocol'
 import { updateData, useAppData, useXps } from '../../state/store'
-import { Actions, Button, ConnectionError, Empty, Field, GroupPads, H2, Input, Notice, Page, PageHead, Panel, Screen } from '../components'
+import { Actions, Button, Empty, Field, GroupPads, H2, Input, Notice, Page, PageHead, Panel, Screen } from '../components'
 import { askConfirm } from '../confirm'
 import { IconClose, IconDown, IconPlus, IconSpeaker, IconTrash, IconUp } from '../icons'
 import { colors, fonts, radius, useIsNarrow } from '../theme'
@@ -157,7 +157,6 @@ export function SongEditScreen(props: { id: string }) {
 
         <View style={s.parts}>
           <H2>Partes{draft.parts.length > 0 ? ` (${draft.parts.length})` : ''}</H2>
-          <ConnectionError />
           {draft.parts.length === 0 && <Empty text="Adicione as partes na ordem em que acontecem na música: Intro, Verso, Refrão…" />}
           {draft.parts.map((p, i) => (
             <View key={p.id} style={s.part}>

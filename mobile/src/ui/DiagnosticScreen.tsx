@@ -44,7 +44,7 @@ function Stepper(props: { label: string; value: number; max: number; steps: numb
 }
 
 /** Tela de teste: prova a conexão USB, a troca de cena e de group e o pedal, sem depender de setlists. */
-export function DiagnosticScreen(props: { link: XpsLink | null; error: string | null; onRetry: () => void }) {
+export function DiagnosticScreen(props: { link: XpsLink | null; error: string | null; onRetry: () => void; onBack?: () => void }) {
   const { link } = props
   const [status, setStatus] = useState(link?.status ?? 'disconnected')
   const [channel, setChannel] = useState(1)
@@ -122,6 +122,7 @@ export function DiagnosticScreen(props: { link: XpsLink | null; error: string | 
   return (
     <SafeAreaView style={s.screen}>
       <ScrollView contentContainerStyle={s.content}>
+        {props.onBack && <View style={s.row}><Button label="Voltar" onPress={props.onBack} /></View>}
         <View style={s.head}>
           <Text style={s.title}>Teste do teclado e do pedal</Text>
           <Text style={[s.pill, { color: connected ? colors.ok : colors.alerta }]}>{connected ? 'Teclado conectado' : 'Sem teclado'}</Text>
