@@ -6,7 +6,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 
 /** Entrega ao app as pisadas do pedal Bluetooth, que se apresenta como teclado e manda as setas ← →. */
 class PedalKeysModule : Module() {
-  @Volatile private var active = false
+  @Volatile private var activeSince: Long? = null
 
   override fun definition() = ModuleDefinition {
     Name("PedalKeys")
@@ -14,12 +14,12 @@ class PedalKeysModule : Module() {
     Events("onPedalKey")
 
     Function("start") {
-      active = true
+      if (activeSince == null) activeSince = SystemClock.uptimeMillis()
       install()
     }
 
     Function("stop") {
-      active = false
+      activeSince = null
     }
 
     // mesmo relógio de KeyEvent.eventTime
@@ -29,11 +29,11 @@ class PedalKeysModule : Module() {
 
     // o Android pode ter recriado a tela enquanto o app estava em segundo plano
     OnActivityEntersForeground {
-      if (active) install()
+      if (activeSince != null) install()
     }
 
     OnDestroy {
-      active = false
+      activeSince = null
     }
   }
 
@@ -42,7 +42,7 @@ class PedalKeysModule : Module() {
     activity.runOnUiThread {
       val current = activity.window.callback
       if (current is PedalWindowCallback && current.owner === this) return@runOnUiThread
-      activity.window.callback = PedalWindowCallback(current, this, { active }) { key, action, repeat, time ->
+      activity.window.callback = PedalWindowCallback(current, this, { activeSince }) { key, action, repeat, time ->
         sendEvent(
           "onPedalKey",
           mapOf("key" to key, "action" to action, "repeat" to repeat, "time" to time.toDouble()),

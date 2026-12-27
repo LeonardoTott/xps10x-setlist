@@ -1,6 +1,7 @@
 package com.xps10x.pedalkeys
 
 import android.os.Build
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
@@ -15,11 +16,13 @@ import androidx.annotation.RequiresApi
 internal class PedalWindowCallback(
   private val inner: Window.Callback,
   val owner: Any,
-  private val isActive: () -> Boolean,
+  /** Desde quando (uptimeMillis) as setas são capturadas; null = desligado. */
+  private val activeSince: () -> Long?,
   private val emit: (key: String, action: String, repeat: Boolean, time: Long) -> Unit,
 ) : Window.Callback by inner {
   /** Tecla cujo "apertar" foi capturado e cujo "soltar" ainda não chegou. */
   private var held: String? = null
+  private var focusedSince = 0L
 
   override fun dispatchKeyEvent(event: KeyEvent): Boolean {
     val key = when (event.keyCode) {
@@ -27,7 +30,9 @@ internal class PedalWindowCallback(
       KeyEvent.KEYCODE_DPAD_RIGHT -> "ArrowRight"
       else -> null
     }
-    if (key == null || !isActive()) return inner.dispatchKeyEvent(event)
+    val since = activeSince()
+    if (key == null || since == null) return inner.dispatchKeyEvent(event)
+    recoverLostDown(key, event, since)
     when (event.action) {
       KeyEvent.ACTION_DOWN -> {
         held = key
@@ -41,12 +46,27 @@ internal class PedalWindowCallback(
     return true
   }
 
+  /**
+   * Depois de um toque na tela, o Android usa a primeira seta para sair do "modo toque" e não
+   * entrega o "apertar" dela, só as repetições e o "soltar". Refaz o que faltou, no horário certo.
+   * Uma pisada que começou antes de escutarmos, ou em outra janela, continua de fora.
+   */
+  private fun recoverLostDown(key: String, event: KeyEvent, since: Long) {
+    val lost = held != key && !event.isCanceled &&
+      (event.action == KeyEvent.ACTION_UP || (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0))
+    if (lost && event.downTime >= maxOf(since, focusedSince)) {
+      held = key
+      emit(key, "down", false, event.downTime)
+    }
+  }
+
   override fun onWindowFocusChanged(hasFocus: Boolean) {
+    if (hasFocus) focusedSince = SystemClock.uptimeMillis()
     val key = held
     if (!hasFocus && key != null) {
       // o "soltar" irá para outra janela (diálogo, barra de notificações)
       held = null
-      emit(key, "cancel", false, android.os.SystemClock.uptimeMillis())
+      emit(key, "cancel", false, SystemClock.uptimeMillis())
     }
     inner.onWindowFocusChanged(hasFocus)
   }

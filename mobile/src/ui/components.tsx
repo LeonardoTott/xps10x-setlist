@@ -271,7 +271,8 @@ export function ConnectionPill() {
 
 export function ConnectionError() {
   const x = useXps()
-  return x.error && x.status !== 'connected' ? <View style={s.connError}><Notice error text={x.error} /></View> : null
+  const narrow = useIsNarrow()
+  return x.error && x.status !== 'connected' ? <View style={[s.connError, narrow && s.topbarNarrow]}><Notice error text={x.error} /></View> : null
 }
 
 const s = StyleSheet.create({
@@ -294,7 +295,7 @@ const s = StyleSheet.create({
   pageContentNarrow: { paddingHorizontal: 16, paddingTop: 20, gap: 20 },
   topbar: { minHeight: 64, paddingHorizontal: 24, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderBottomWidth: 1, borderColor: colors.fresta, backgroundColor: colors.palco },
   topbarNarrow: { paddingHorizontal: 16 },
-  connError: { paddingHorizontal: 16, paddingTop: 12 },
+  connError: { paddingHorizontal: 24, paddingTop: 12 },
   topbarBack: { marginLeft: -14 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   brandMark: { width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: colors.frestaForte, backgroundColor: colors.chassiAlto, alignItems: 'center', justifyContent: 'center' },
