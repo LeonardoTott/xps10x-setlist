@@ -57,15 +57,19 @@ export function parseKeySwGroups(data: ArrayLike<number>): number[] | null {
   return masks
 }
 
+/** `rapida`: o som novo entra já no começo do envio, porque só muda quando chega a parte atual. */
+export type GroupOrder = 'atual' | 'rapida'
+
+/** Como o app troca de group. Mudar só com valores aprovados no teclado (Ajustes → Testar teclado e pedal). */
+export const GROUP_SEND: { order: GroupOrder; gapMs: number } = { order: 'atual', gapMs: 15 }
+
 /** Liga/desliga o Keyboard Switch de cada parte e seleciona a primeira parte ligada. */
-export function applyGroupMessages(mask: number): MidiBytes[] {
+export function applyGroupMessages(mask: number, order: GroupOrder = GROUP_SEND.order): MidiBytes[] {
   if (mask === 0) return []
-  const messages: MidiBytes[] = []
-  for (let i = 0; i < 8; i++) messages.push(dt1([0x01, 0x00, 0x21 + i, 0x00], [(mask >> i) & 1]))
-  let first = 0
-  while (!((mask >> first) & 1)) first++
-  messages.push(dt1(CURRENT_PART_ADDR, [first]))
-  return messages
+  const switches = Array.from({ length: 8 }, (_, i) => ({ on: (mask >> i) & 1, message: dt1([0x01, 0x00, 0x21 + i, 0x00], [(mask >> i) & 1]) }))
+  const current = dt1(CURRENT_PART_ADDR, [switches.findIndex(x => x.on)])
+  if (order === 'atual') return [...switches.map(x => x.message), current]
+  return [...switches.filter(x => x.on).map(x => x.message), current, ...switches.filter(x => !x.on).map(x => x.message)]
 }
 
 export function partsInMask(mask: number): string[] {

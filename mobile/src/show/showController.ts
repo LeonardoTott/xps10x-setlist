@@ -2,7 +2,7 @@ import { createFollower, type Follower } from '../auto/follower'
 import type { Song } from '../data/model'
 import type { ConnStatus, XpsLink } from '../midi/connection'
 import { createKeyTracker, parseNotes } from '../midi/notes'
-import { applyGroupMessages, sceneSelectMessages } from '../midi/protocol'
+import { applyGroupMessages, GROUP_SEND, sceneSelectMessages } from '../midi/protocol'
 import type { PedalAction } from '../pedal/pedal'
 import { goToPart, goToSong, step, type ShowPosition } from './showState'
 
@@ -241,7 +241,7 @@ export class ShowController {
     if (!part || !this.masks) return
     const mask = this.masks[part.group - 1]
     if (!mask) { this.setWarning(msgEmptyGroup(part.group)); return }
-    await this.link.send(applyGroupMessages(mask))
+    await this.link.send(applyGroupMessages(mask), GROUP_SEND.gapMs)
     if (valid()) this.setWarning(null)
   }
 

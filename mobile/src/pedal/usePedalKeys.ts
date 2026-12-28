@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { PedalKeys, type PedalKeyEvent } from '../../modules/pedal-keys'
 import { createPedalInterpreter, type PedalAction, type PedalOptions } from './pedal'
 
-const TICK_MS = 50
+const TICK_MS = 20
 
 /** Escuta o pedal enquanto `enabled`; desligar no meio de uma pisada descarta essa pisada. */
 export function usePedalKeys(opts: PedalOptions & { enabled: boolean }, onAction: (a: PedalAction) => void): void {

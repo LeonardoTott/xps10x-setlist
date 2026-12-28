@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import type { XpsLink } from '../midi/connection'
-import { applyGroupMessages, partsInMask, sceneSelectMessages } from '../midi/protocol'
+import { applyGroupMessages, GROUP_SEND, partsInMask, sceneSelectMessages, type GroupOrder } from '../midi/protocol'
 import { DEFAULT_PEDAL, type PedalAction } from '../pedal/pedal'
 import { usePedalKeys } from '../pedal/usePedalKeys'
 import { colors, radius } from './theme'
 
 const SCENE_SETTLE_MS = 150
 const LOG_MAX = 200
+const GAPS = [15, 10, 5, 2, 0]
+const ORDERS: { order: GroupOrder; label: string }[] = [{ order: 'atual', label: 'Atual' }, { order: 'rapida', label: 'Rápida' }]
 const PEDAL_LABELS: Record<PedalAction, string> = {
   nextPart: 'Próxima parte (toque)',
   prevPart: 'Parte anterior (toque)',
@@ -25,6 +27,15 @@ function Button(props: { label: string; name?: string; onPress: () => void; prim
       onPress={() => { props.onPress() }}
       style={({ pressed }) => [s.btn, props.primary && s.btnPrimary, pressed && s.pressed, props.disabled && s.disabled]}>
       <Text style={[s.btnText, props.primary && s.btnTextPrimary]}>{props.label}</Text>
+    </Pressable>
+  )
+}
+
+function Choice(props: { label: string; name: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={props.name} accessibilityState={{ selected: props.on }}
+      onPress={() => { props.onPress() }} style={({ pressed }) => [s.btn, props.on && s.padOn, pressed && s.pressed]}>
+      <Text style={[s.btnText, props.on && s.padNumOn]}>{props.label}</Text>
     </Pressable>
   )
 }
@@ -51,6 +62,8 @@ export function DiagnosticScreen(props: { link: XpsLink | null; error: string | 
   const [scene, setScene] = useState(1)
   const [masks, setMasks] = useState<number[] | null>(null)
   const [group, setGroup] = useState<number | null>(null)
+  const [gapMs, setGapMs] = useState(GROUP_SEND.gapMs)
+  const [order, setOrder] = useState(GROUP_SEND.order)
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [pedal, setPedal] = useState<string[]>([])
@@ -101,7 +114,7 @@ export function DiagnosticScreen(props: { link: XpsLink | null; error: string | 
 
   const applyGroup = (g: number, mask: number) => run(async l => {
     if (!mask) { setMessage(`O group ${g} desta cena está vazio.`); return }
-    await l.send(applyGroupMessages(mask))
+    await l.send(applyGroupMessages(mask, order), gapMs)
     setGroup(g)
   })
 
@@ -109,6 +122,7 @@ export function DiagnosticScreen(props: { link: XpsLink | null; error: string | 
     const report = [
       `Conexão: ${status}${props.error ? ` (${props.error})` : ''}`,
       `Canal ${channel}, cena ${scene}, groups ${masks ? masks.join(',') : 'não lidos'}`,
+      `Troca: intervalo ${gapMs} ms, ordem ${order}`,
       `Pedal: ${pedal.join(' | ') || 'nada'}`,
       'Recebido (mais novo primeiro):',
       ...log.map(l => l.text),
@@ -161,6 +175,19 @@ export function DiagnosticScreen(props: { link: XpsLink | null; error: string | 
                 </Pressable>
               )
             })}
+          </View>
+        </View>
+
+        <View style={s.panel}>
+          <Text style={s.h2}>Velocidade da troca</Text>
+          <Text style={s.text}>Vale só nesta tela. Escolha um valor e troque de group várias vezes, conferindo se o som sempre muda certo.</Text>
+          <Text style={s.label}>Intervalo entre mensagens (ms)</Text>
+          <View style={s.row}>
+            {GAPS.map(g => <Choice key={g} label={String(g)} name={`Intervalo ${g} ms`} on={g === gapMs} onPress={() => setGapMs(g)} />)}
+          </View>
+          <Text style={s.label}>Ordem das mensagens</Text>
+          <View style={s.row}>
+            {ORDERS.map(o => <Choice key={o.order} label={o.label} name={`Ordem ${o.label}`} on={o.order === order} onPress={() => setOrder(o.order)} />)}
           </View>
         </View>
 

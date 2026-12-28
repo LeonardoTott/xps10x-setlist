@@ -36,5 +36,14 @@ test('aplicar group 1+2', () => {
   expect(m[8]).toBe('F0 41 10 01 06 09 12 01 00 00 1E 00 61 F7')
 })
 test('current part = primeira ligada', () => expect(hex(applyGroupMessages(2)[8])).toBe('F0 41 10 01 06 09 12 01 00 00 1E 01 60 F7'))
+test('ordem rápida: liga as partes novas e muda a atual antes de desligar as antigas', () => {
+  const m = applyGroupMessages(0b00000110, 'rapida')
+  expect(m.map(x => [x[9], x[10], x[11]])).toEqual([
+    [0x22, 0x00, 1], [0x23, 0x00, 1],
+    [0x00, 0x1E, 1],
+    [0x21, 0x00, 0], [0x24, 0x00, 0], [0x25, 0x00, 0], [0x26, 0x00, 0], [0x27, 0x00, 0], [0x28, 0x00, 0],
+  ])
+  expect(m.map(hex).sort()).toEqual(applyGroupMessages(0b00000110).map(hex).sort())
+})
 test('máscara vazia não gera mensagens', () => expect(applyGroupMessages(0)).toEqual([]))
 test('rótulos', () => expect(partsInMask(0b10000011)).toEqual(['1', '2', 'R']))

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
-import { applyGroupMessages, sceneSelectMessages } from '../../src/midi/protocol'
+import { applyGroupMessages, GROUP_SEND, sceneSelectMessages } from '../../src/midi/protocol'
 import type { PedalAction } from '../../src/pedal/pedal'
 import { DiagnosticScreen } from '../../src/ui/DiagnosticScreen'
 import { FakeLink } from '../helpers/fakeLink'
@@ -103,4 +103,18 @@ test('Voltar fecha a tela', async () => {
   await render(<DiagnosticScreen link={null} error={null} onRetry={() => {}} onBack={onBack} />)
   await press('Voltar')
   expect(onBack).toHaveBeenCalledTimes(1)
+})
+
+test('velocidade da troca: usa o intervalo e a ordem escolhidos só nesta tela', async () => {
+  const link = new FakeLink()
+  const send = jest.spyOn(link, 'send')
+  await render(<DiagnosticScreen link={link} error={null} onRetry={() => {}} />)
+  await press('Ler groups')
+  expect(screen.getByRole('button', { name: 'Intervalo 15 ms' })).toBeSelected()
+  expect(screen.getByRole('button', { name: 'Ordem Atual' })).toBeSelected()
+  await press('Intervalo 5 ms')
+  await press('Ordem Rápida')
+  await press('Group 3, partes 1, 2')
+  expect(send).toHaveBeenLastCalledWith(applyGroupMessages(3, 'rapida'), 5)
+  expect(GROUP_SEND).toEqual({ order: 'atual', gapMs: 15 })
 })
