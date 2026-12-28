@@ -9,9 +9,9 @@ import { resolveSetlist, upsertSong } from '../../data/model'
 import type { XpsLink } from '../../midi/connection'
 import { usePedalKeys } from '../../pedal/usePedalKeys'
 import { clearPosition, savedPosition, savePosition } from '../../show/resume'
-import { ShowController, type ShowView } from '../../show/showController'
+import { ShowController, type AutoView, type ShowView } from '../../show/showController'
 import { updateData, useAppData, useXps } from '../../state/store'
-import { Button, Empty, Page, PageHead, Screen, StatusPill } from '../components'
+import { Button, Empty, Page, PageHead, Screen, StatusPill, Toggle } from '../components'
 import { askConfirm, useConfirmOpen } from '../confirm'
 import { IconBack, IconChevron, IconExit } from '../icons'
 import { colors, fonts, radius, useIsNarrow } from '../theme'
@@ -52,8 +52,9 @@ export function ShowScreen(props: { setlistId: string; link: XpsLink }) {
 function Stage({ setlistId, name, songs, link }: { setlistId: string; name: string; songs: ReturnType<typeof resolveSetlist>; link: XpsLink }) {
   const [data] = useAppData()
   const [{ holdMs, repeatGapMs, sceneChannel }] = useState(data.settings)
+  const [startAuto] = useState(data.settings.autoSwitch !== false)
   const [resumeFrom] = useState(() => savedPosition(setlistId))
-  const [view, setView] = useState<ShowView>({ position: resumeFrom ?? { songIndex: 0, partIndex: 0 }, status: link.status, warning: null, busy: false })
+  const [view, setView] = useState<ShowView>({ position: resumeFrom ?? { songIndex: 0, partIndex: 0 }, status: link.status, warning: null, busy: false, auto: { state: startAuto ? 'none' : 'off', progress: 0 } })
   const [leaving, setLeaving] = useState(false)
   const ctrl = useRef<ShowController | null>(null)
   const narrow = useIsNarrow()
@@ -65,11 +66,16 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
         const x = d.songs.find(y => y.id === songId)
         return x ? upsertSong(d, { ...x, groupMasks: masks }) : d
       })
-    })
+    }, { auto: startAuto })
     ctrl.current = c
     void (resumeFrom ? c.startAt(resumeFrom) : c.start())
     return () => { c.dispose(); ctrl.current = null }
-  }, [link, songs, sceneChannel, resumeFrom])
+  }, [link, songs, sceneChannel, resumeFrom, startAuto])
+
+  function setAuto(on: boolean) {
+    ctrl.current?.setAuto(on)
+    void updateData(d => ({ ...d, settings: { ...d.settings, autoSwitch: on } })).catch(() => {}) // não gravou: vale só neste show
+  }
 
   useKeepAwake()
   usePedalKeys({ holdMs, repeatGapMs, enabled: !asking && !leaving }, a => ctrl.current?.dispatch(a))
@@ -99,6 +105,7 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
       <View style={[s.main, narrow && s.mainNarrow]}>
         <View style={s.bar}>
           <StatusPill connected={view.status === 'connected'} label={view.status === 'connected' ? 'Teclado conectado' : 'Sem teclado'} />
+          <Toggle label="Automático" on={view.auto.state !== 'off'} onChange={setAuto} />
           <Button label="Sair do show" icon={IconExit} tone="quiet" iconOnly={narrow}
             onPress={() => { void leave(() => { allowLeave(); router.back() }) }} />
         </View>
@@ -110,6 +117,8 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
             style={[s.title, narrow && s.titleNarrow]}>{song.title}</Text>
           <Text style={s.count}><Text style={s.countNow}>{songIndex + 1}</Text> / {songs.length}</Text>
         </View>
+
+        <AutoStatus auto={view.auto} />
 
         <ScrollView style={s.fill} contentContainerStyle={s.parts}>
           {song.parts.length === 0 && <Text style={s.noParts}>Esta música não tem partes cadastradas; só a cena foi trocada.</Text>}
@@ -146,6 +155,23 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
         </View>
       </View>
     </SafeAreaView>
+  )
+}
+
+/** Andamento da troca automática. Ocupa sempre a mesma altura, para as partes não pularem de lugar. */
+function AutoStatus({ auto }: { auto: AutoView }) {
+  const percent = Math.round(auto.progress * 100)
+  return (
+    <View style={s.auto}>
+      {auto.state === 'off' && <Text style={s.autoText}>Automático desligado</Text>}
+      {auto.state === 'lost' && <Text accessibilityLiveRegion="polite" style={[s.autoText, s.autoLost]}>Use o pedal</Text>}
+      {auto.state === 'following' && (
+        <View accessible accessibilityRole="progressbar" accessibilityLabel="Acompanhando"
+          accessibilityValue={{ min: 0, max: 100, now: percent }} style={s.autoTrack}>
+          <View style={[s.autoFill, { width: `${percent}%` }]} />
+        </View>
+      )}
+    </View>
   )
 }
 
@@ -212,6 +238,11 @@ const s = StyleSheet.create({
   titleNarrow: { fontSize: 44, lineHeight: 53 },
   count: { paddingVertical: 4, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.fresta, backgroundColor: colors.chassi, color: colors.grafite, fontFamily: fonts.titulo, fontSize: 24 },
   countNow: { color: colors.papel, fontFamily: fonts.tituloForte },
+  auto: { height: 28, justifyContent: 'center' },
+  autoText: { color: colors.grafite, fontFamily: fonts.textoForte, fontSize: 20, lineHeight: 28 },
+  autoLost: { color: colors.led },
+  autoTrack: { height: 10, borderRadius: 5, overflow: 'hidden', backgroundColor: colors.chassiAlto },
+  autoFill: { height: '100%', borderRadius: 5, backgroundColor: colors.led },
   noParts: { color: colors.grafite, fontFamily: fonts.texto, fontSize: 18 },
   parts: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
   part: { flexGrow: 1, minHeight: 124, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 14, borderRadius: radius.bloco, borderWidth: 2, borderColor: colors.frestaForte, backgroundColor: '#1b2230' },

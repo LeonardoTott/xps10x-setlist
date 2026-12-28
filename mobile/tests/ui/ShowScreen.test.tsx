@@ -1,12 +1,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { emptyData, upsertSetlist, upsertSong, type AppData, type Song } from '../../src/data/model'
+import { applyTakes, emptyData, upsertSetlist, upsertSong, type AppData, type Song } from '../../src/data/model'
 import type { PedalAction } from '../../src/pedal/pedal'
 import { loadResume } from '../../src/show/resume'
-import { initStore } from '../../src/state/store'
+import { getData, initStore } from '../../src/state/store'
 import { ConfirmHost } from '../../src/ui/confirm'
 import { ShowScreen } from '../../src/ui/screens/ShowScreen'
 import { FakeLink } from '../helpers/fakeLink'
+import { play } from '../helpers/play'
 import { nav } from '../helpers/router'
 
 jest.mock('expo-router', () => require('../helpers/router').routerMock)
@@ -147,4 +148,69 @@ test('setlist que não existe e setlist vazia têm mensagens próprias e saem se
   await initStore(upsertSetlist(data(), { id: 'vazia', name: 'Vazia', songIds: [] }))
   await show('vazia')
   expect(screen.getByText('A setlist "Vazia" ainda não tem músicas. Adicione músicas a ela antes de iniciar o show.')).toBeOnTheScreen()
+})
+
+describe('troca automática', () => {
+  let link: FakeLink
+  const hit = (...notes: number[]) => act(async () => notes.forEach(n => play(link, [n])))
+  const toggle = () => screen.getByRole('switch', { name: 'Automático' })
+  const bar = () => screen.queryByRole('progressbar', { name: 'Acompanhando' })
+
+  beforeEach(async () => {
+    link = new FakeLink()
+    const d = data()
+    await initStore(upsertSong(d, applyTakes(d.songs[0], new Map([['a0', [[60], [62], [64]]]]))))
+  })
+
+  test('começa ligada, mostra o andamento e troca no fim da parte', async () => {
+    await show('s', link)
+    expect(toggle()).toBeChecked()
+    expect(bar()).toBeOnTheScreen()
+    await hit(60, 62)
+    expect(bar()).toHaveAccessibilityValue({ now: 65 })
+    expect(button(/^Intro/)).toBeSelected()
+    await hit(64)
+    expect(button(/^Verso/)).toBeSelected()
+  })
+
+  test('parte sem gravação não mostra barra nem aviso', async () => {
+    await show('s', link)
+    await press(/^Verso/)
+    expect(bar()).toBeNull()
+    expect(screen.queryByText('Use o pedal')).toBeNull()
+    expect(toggle()).toBeChecked()
+  })
+
+  test('perdida, manda usar o pedal', async () => {
+    await show('s', link)
+    await hit(20, 30, 20, 30)
+    expect(screen.getByText('Use o pedal')).toBeOnTheScreen()
+  })
+
+  test('desligada, não troca, nem depois de mudar de música ou reabrir o show', async () => {
+    const first = await show('s', link)
+    await fireEvent.press(toggle())
+    expect(toggle()).not.toBeChecked()
+    expect(screen.getByText('Automático desligado')).toBeOnTheScreen()
+    expect(getData().settings.autoSwitch).toBe(false)
+    await hit(60, 62, 64)
+    expect(button(/^Intro/)).toBeSelected()
+    await press(/^Próxima música/)
+    expect(toggle()).not.toBeChecked()
+    await first.unmount()
+    await show('s', link)
+    expect(toggle()).not.toBeChecked()
+  })
+
+  test('ligar e desligar não reenvia nada ao teclado', async () => {
+    await show('s', link)
+    await settle()
+    link.sent = []
+    await fireEvent.press(toggle())
+    await fireEvent.press(toggle())
+    await settle()
+    expect(link.sent).toEqual([])
+    await hit(60, 62, 64)
+    expect(button(/^Verso/)).toBeSelected()
+  })
 })
