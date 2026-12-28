@@ -1,4 +1,5 @@
 import { randomUUID } from 'expo-crypto'
+import { GROUP_ORDERS, type GroupSend } from '../midi/protocol'
 import { DEFAULT_PEDAL } from '../pedal/pedal'
 
 export interface Part {
@@ -26,6 +27,8 @@ export interface Settings {
   repeatGapMs: number
   /** Última escolha do botão Automático no show; ausente = ligado. */
   autoSwitch?: boolean
+  /** Velocidade da troca de group; ausente = GROUP_SEND. */
+  groupSend?: GroupSend
 }
 export interface AppData { version: 1; songs: Song[]; setlists: Setlist[]; settings: Settings }
 
@@ -87,6 +90,7 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object
 const isInt = (x: unknown, min: number, max: number) => Number.isInteger(x) && (x as number) >= min && (x as number) <= max
 const isStr = (x: unknown) => typeof x === 'string'
 const isOptBool = (x: unknown) => x === undefined || typeof x === 'boolean'
+const isGroupSend = (x: unknown) => isObj(x) && isInt(x.gapMs, 0, 1000) && GROUP_ORDERS.some(o => o.order === x.order)
 const isTake = (x: unknown) => Array.isArray(x) && x.every(a => Array.isArray(a) && a.length > 0 && a.every(n => isInt(n, 0, 127)))
 
 export function validateAppData(x: unknown): AppData {
@@ -97,6 +101,7 @@ export function validateAppData(x: unknown): AppData {
   if (!isInt(st.sceneChannel, 0, 15)) fail('canal de controle deve ser 1–16')
   if (!isInt(st.holdMs, 0, 10000) || !isInt(st.repeatGapMs, 0, 10000)) fail('tempos do pedal inválidos')
   if (!isOptBool(st.autoSwitch)) fail('escolha da troca automática inválida')
+  if (st.groupSend !== undefined && !isGroupSend(st.groupSend)) fail('velocidade da troca inválida')
   for (const s of x.songs as unknown[]) {
     if (!isObj(s) || !isStr(s.id) || !isStr(s.title)) fail('música sem id ou título')
     if (s.artist !== undefined && !isStr(s.artist)) fail(`artista inválido em "${s.title}"`)

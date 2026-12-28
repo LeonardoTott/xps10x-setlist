@@ -104,3 +104,20 @@ test('applyTakes grava, liga a troca e não mexe nas outras partes', () => {
   expect(r.parts[0]).toEqual({ ...s.parts[0], take: [[60]], autoSwitch: true })
   expect(r.parts[1]).toEqual(s.parts[1])
 })
+
+test('velocidade da troca passa pelo backup', () => {
+  const d = sample()
+  d.settings.groupSend = { order: 'rapida', gapMs: 0 }
+  expect(importBackup(exportBackup(d))).toEqual(d)
+})
+
+test.each([
+  ['intervalo negativo', { order: 'atual', gapMs: -1 }],
+  ['intervalo enorme', { order: 'atual', gapMs: 1001 }],
+  ['ordem desconhecida', { order: 'outra', gapMs: 5 }],
+  ['sem ordem', { gapMs: 5 }],
+  ['número solto', 5],
+])('velocidade da troca inválida: %s', (_, groupSend) => {
+  const d: any = sample(); d.settings.groupSend = groupSend
+  expect(() => validateAppData(d)).toThrow('Backup inválido: velocidade da troca inválida')
+})

@@ -193,3 +193,18 @@ describe('cabo cai durante a sincronização', () => {
     expect(link.sent).toEqual([...sceneSelectMessages(0, 30), ...applyGroupMessages(MASKS[0])])
   })
 })
+
+test('troca de group sai no intervalo e na ordem pedidos', async () => {
+  const link = new FakeLink()
+  const send = jest.spyOn(link, 'send')
+  const c = new ShowController(link, songs, 0, () => {}, () => {}, { sceneSettleMs: 0, groupSend: { order: 'rapida', gapMs: 5 } })
+  await c.start()
+  expect(send).toHaveBeenLastCalledWith(applyGroupMessages(MASKS[0], 'rapida'), 5)
+})
+
+test('sem escolha, a troca de group usa 15 ms e a ordem atual', async () => {
+  const { c, link } = setup(songs)
+  const send = jest.spyOn(link, 'send')
+  await c.start()
+  expect(send).toHaveBeenLastCalledWith(applyGroupMessages(MASKS[0], 'atual'), 15)
+})

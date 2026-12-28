@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { resolveSetlist, upsertSong } from '../../data/model'
 import type { XpsLink } from '../../midi/connection'
+import { GROUP_SEND } from '../../midi/protocol'
 import { usePedalKeys } from '../../pedal/usePedalKeys'
 import { clearPosition, savedPosition, savePosition } from '../../show/resume'
 import { ShowController, type AutoView, type ShowView } from '../../show/showController'
@@ -51,7 +52,7 @@ export function ShowScreen(props: { setlistId: string; link: XpsLink }) {
 
 function Stage({ setlistId, name, songs, link }: { setlistId: string; name: string; songs: ReturnType<typeof resolveSetlist>; link: XpsLink }) {
   const [data] = useAppData()
-  const [{ holdMs, repeatGapMs, sceneChannel }] = useState(data.settings)
+  const [{ holdMs, repeatGapMs, sceneChannel, groupSend }] = useState(data.settings)
   const [startAuto] = useState(data.settings.autoSwitch !== false)
   const [resumeFrom] = useState(() => savedPosition(setlistId))
   const [view, setView] = useState<ShowView>({ position: resumeFrom ?? { songIndex: 0, partIndex: 0 }, status: link.status, warning: null, busy: false, auto: { state: startAuto ? 'none' : 'off', progress: 0 } })
@@ -66,11 +67,11 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
         const x = d.songs.find(y => y.id === songId)
         return x ? upsertSong(d, { ...x, groupMasks: masks }) : d
       })
-    }, { auto: startAuto })
+    }, { auto: startAuto, groupSend: groupSend ?? GROUP_SEND })
     ctrl.current = c
     void (resumeFrom ? c.startAt(resumeFrom) : c.start())
     return () => { c.dispose(); ctrl.current = null }
-  }, [link, songs, sceneChannel, resumeFrom, startAuto])
+  }, [link, songs, sceneChannel, resumeFrom, startAuto, groupSend])
 
   function setAuto(on: boolean) {
     ctrl.current?.setAuto(on)

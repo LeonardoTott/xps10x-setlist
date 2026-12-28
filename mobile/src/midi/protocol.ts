@@ -60,8 +60,18 @@ export function parseKeySwGroups(data: ArrayLike<number>): number[] | null {
 /** `rapida`: o som novo entra já no começo do envio, porque só muda quando chega a parte atual. */
 export type GroupOrder = 'atual' | 'rapida'
 
-/** Como o app troca de group. Mudar só com valores aprovados no teclado (Ajustes → Testar teclado e pedal). */
-export const GROUP_SEND: { order: GroupOrder; gapMs: number } = { order: 'atual', gapMs: 15 }
+export interface GroupSend {
+  order: GroupOrder
+  /** Espera entre as mensagens de uma troca, em ms. */
+  gapMs: number
+}
+
+/** Como o app troca de group enquanto ninguém escolhe outra velocidade em Ajustes. */
+export const GROUP_SEND: GroupSend = { order: 'atual', gapMs: 15 }
+
+/** Velocidades oferecidas em Ajustes e na tela de teste. */
+export const GROUP_GAPS = [15, 10, 5, 2, 0]
+export const GROUP_ORDERS: { order: GroupOrder; label: string }[] = [{ order: 'atual', label: 'Atual' }, { order: 'rapida', label: 'Rápida' }]
 
 /** Liga/desliga o Keyboard Switch de cada parte e seleciona a primeira parte ligada. */
 export function applyGroupMessages(mask: number, order: GroupOrder = GROUP_SEND.order): MidiBytes[] {

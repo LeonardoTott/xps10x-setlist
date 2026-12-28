@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { applyTakes, emptyData, upsertSetlist, upsertSong, type AppData, type Song } from '../../src/data/model'
+import { applyGroupMessages } from '../../src/midi/protocol'
 import type { PedalAction } from '../../src/pedal/pedal'
 import { loadResume } from '../../src/show/resume'
 import { getData, initStore } from '../../src/state/store'
@@ -227,4 +228,16 @@ test('no celular em pé, o estado do teclado encurta para caber junto do Automá
   expect(button('Sair do show')).toBeOnTheScreen()
   await act(async () => link.setStatus('disconnected'))
   expect(screen.getByText('Sem teclado')).toBeOnTheScreen()
+})
+
+test('o show troca de group na velocidade escolhida nos Ajustes', async () => {
+  const d = data()
+  await initStore({ ...d, settings: { ...d.settings, groupSend: { order: 'rapida', gapMs: 2 } } })
+  const link = new FakeLink()
+  const send = jest.spyOn(link, 'send')
+  await show('s', link)
+  await settle()
+  await press(/^Refrão/)
+  await settle()
+  expect(send).toHaveBeenLastCalledWith(applyGroupMessages(3, 'rapida'), 2)
 })

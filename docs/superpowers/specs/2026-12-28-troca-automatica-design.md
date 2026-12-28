@@ -134,6 +134,7 @@ O pedal de sustain não segura a troca: vale a tecla solta. Se o último ataque 
 - Medir, no teclado real, até onde dá para baixar o intervalo entre mensagens (hoje 15 ms) e a espera do pedal (hoje 120 ms) sem falhar.
 - Testar a ordem das mensagens: ligar as partes novas e mudar a parte atual primeiro, e desligar as antigas depois. O som só muda com a parte atual, que hoje vai por último.
 - Os novos valores só viram padrão se passarem no teclado e no pedal reais. A distinção entre toque e segurar não pode piorar.
+- O intervalo e a ordem podem ser escolhidos em Ajustes → Velocidade da troca e valem no show e na gravação. Sem escolha, continuam 15 ms e Atual.
 
 ## 9. Dados
 

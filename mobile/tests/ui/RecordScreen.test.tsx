@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { emptyData } from '../../src/data/model'
+import { applyGroupMessages } from '../../src/midi/protocol'
 import type { PedalAction } from '../../src/pedal/pedal'
-import { connect, getData, initStore, resetStoreForTests } from '../../src/state/store'
+import { connect, getData, initStore, resetStoreForTests, updateData } from '../../src/state/store'
 import { ConfirmHost } from '../../src/ui/confirm'
 import { RecordScreen } from '../../src/ui/screens/RecordScreen'
 import { FakeLink } from '../helpers/fakeLink'
@@ -154,4 +155,12 @@ test('um aviso do teclado no meio do acorde não divide o acorde', async () => {
   await press('Salvar gravação')
   await act(async () => {})
   expect(parts()[0].take).toEqual([[60, 64]])
+})
+
+test('a gravação troca de group na velocidade escolhida nos Ajustes', async () => {
+  await updateData(d => ({ ...d, settings: { ...d.settings, groupSend: { order: 'rapida', gapMs: 2 } } }))
+  const send = jest.spyOn(link, 'send')
+  await show()
+  await act(async () => { await new Promise(r => setTimeout(r, 200)) })
+  expect(send).toHaveBeenLastCalledWith(applyGroupMessages(1, 'rapida'), 2)
 })

@@ -2,7 +2,7 @@ import { createFollower, type Follower } from '../auto/follower'
 import type { Song } from '../data/model'
 import type { ConnStatus, XpsLink } from '../midi/connection'
 import { createKeyTracker, parseNotes } from '../midi/notes'
-import { applyGroupMessages, GROUP_SEND, sceneSelectMessages } from '../midi/protocol'
+import { applyGroupMessages, GROUP_SEND, sceneSelectMessages, type GroupSend } from '../midi/protocol'
 import type { PedalAction } from '../pedal/pedal'
 import { goToPart, goToSong, step, type ShowPosition } from './showState'
 
@@ -16,10 +16,12 @@ export interface ShowControllerOptions {
   sceneSettleMs: number
   /** Troca automática de parte ligada ao abrir. */
   auto: boolean
+  /** Intervalo e ordem das mensagens ao trocar de group. */
+  groupSend: GroupSend
   now: () => number
 }
 
-const DEFAULTS: ShowControllerOptions = { sceneSettleMs: 150, auto: false, now: Date.now }
+const DEFAULTS: ShowControllerOptions = { sceneSettleMs: 150, auto: false, groupSend: GROUP_SEND, now: Date.now }
 /** Pé que desce até 1 s depois da troca automática: é a mesma troca, feita por hábito. O pedal avisa até uns 0,3 s depois. */
 const HABIT_MS = 1000 + 300
 const MSG_DISCONNECTED = 'Teclado desconectado'
@@ -238,7 +240,8 @@ export class ShowController {
     if (!part || !this.masks) return
     const mask = this.masks[part.group - 1]
     if (!mask) { this.setWarning(msgEmptyGroup(part.group)); return }
-    await this.link.send(applyGroupMessages(mask), GROUP_SEND.gapMs)
+    const { order, gapMs } = this.opts.groupSend
+    await this.link.send(applyGroupMessages(mask, order), gapMs)
     if (valid()) this.setWarning(null)
   }
 

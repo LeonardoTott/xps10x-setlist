@@ -4,6 +4,7 @@ import { router } from 'expo-router'
 import { backupName, pickBackup, shareBackup } from '../../data/backupFile'
 import type { Settings } from '../../data/model'
 import { exportBackup, importBackup } from '../../data/storage'
+import { GROUP_GAPS, GROUP_ORDERS, GROUP_SEND } from '../../midi/protocol'
 import { getData, setData, updateData, useAppData } from '../../state/store'
 import { Button, Field, H2, Hint, Notice, Page, PageHead, Panel, songCount } from '../components'
 import { askConfirm } from '../confirm'
@@ -24,10 +25,20 @@ function MsField(props: { label: string; value: number; onChange: (n: number) =>
   )
 }
 
+function Choice(props: { label: string; name: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={props.name} accessibilityState={{ selected: props.on }}
+      onPress={props.onPress} style={[s.choice, props.on && s.choiceOn]}>
+      <Text style={[s.choiceText, props.on && s.choiceTextOn]}>{props.label}</Text>
+    </Pressable>
+  )
+}
+
 export function SettingsScreen() {
   const [data] = useAppData()
   const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(null)
   const st = data.settings
+  const send = st.groupSend ?? GROUP_SEND
   const save = (patch: Partial<Settings>) => { void updateData(d => ({ ...d, settings: { ...d.settings, ...patch } })) }
 
   const attempt = async (f: () => Promise<string | null>) => {
@@ -68,19 +79,30 @@ export function SettingsScreen() {
       <Panel>
         <H2>Teclado</H2>
         <Text style={s.label}>Canal de controle das cenas (Scene Control Channel)</Text>
-        <View style={s.channels}>
-          {Array.from({ length: 16 }, (_, i) => {
-            const on = i === st.sceneChannel
-            return (
-              <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Canal ${i + 1}`} accessibilityState={{ selected: on }}
-                onPress={() => save({ sceneChannel: i })} style={[s.channel, on && s.channelOn]}>
-                <Text style={[s.channelText, on && s.channelTextOn]}>{i + 1}</Text>
-              </Pressable>
-            )
-          })}
+        <View style={s.choices}>
+          {Array.from({ length: 16 }, (_, i) => (
+            <Choice key={i} label={String(i + 1)} name={`Canal ${i + 1}`} on={i === st.sceneChannel} onPress={() => save({ sceneChannel: i })} />
+          ))}
         </View>
         <Hint>No XPS-10X: USB Driver em GENERIC e Rx Exclusive em ON.</Hint>
         <Button label="Testar teclado e pedal" icon={IconSpeaker} style={s.start} onPress={() => router.push('/diagnostic')} />
+      </Panel>
+
+      <Panel>
+        <H2>Velocidade da troca</H2>
+        <Text style={s.label}>Intervalo entre mensagens (ms)</Text>
+        <View style={s.choices}>
+          {GROUP_GAPS.map(g => (
+            <Choice key={g} label={String(g)} name={`Intervalo ${g} ms`} on={g === send.gapMs} onPress={() => save({ groupSend: { ...send, gapMs: g } })} />
+          ))}
+        </View>
+        <Text style={s.label}>Ordem das mensagens</Text>
+        <View style={s.choices}>
+          {GROUP_ORDERS.map(o => (
+            <Choice key={o.order} label={o.label} name={`Ordem ${o.label}`} on={o.order === send.order} onPress={() => save({ groupSend: { ...send, order: o.order } })} />
+          ))}
+        </View>
+        <Hint>Vale no show e na gravação. Menor é mais rápido, mas pode falhar: confira antes em "Testar teclado e pedal". O padrão é 15 e Atual.</Hint>
       </Panel>
 
       <Panel>
@@ -107,9 +129,9 @@ const s = StyleSheet.create({
   short: { maxWidth: 360 },
   start: { alignSelf: 'flex-start' },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  channels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  channel: { width: 48, height: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.fresta, backgroundColor: colors.chassiFundo, alignItems: 'center', justifyContent: 'center' },
-  channelOn: { backgroundColor: colors.ledFundoOpaco, borderColor: colors.ledBorda },
-  channelText: { color: colors.grafite, fontFamily: fonts.tituloForte, fontSize: 20 },
-  channelTextOn: { color: colors.led },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  choice: { minWidth: 48, height: 48, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.fresta, backgroundColor: colors.chassiFundo, alignItems: 'center', justifyContent: 'center' },
+  choiceOn: { backgroundColor: colors.ledFundoOpaco, borderColor: colors.ledBorda },
+  choiceText: { color: colors.grafite, fontFamily: fonts.tituloForte, fontSize: 20 },
+  choiceTextOn: { color: colors.led },
 })

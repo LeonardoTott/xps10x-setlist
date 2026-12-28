@@ -2,15 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import type { XpsLink } from '../midi/connection'
-import { applyGroupMessages, GROUP_SEND, partsInMask, sceneSelectMessages, type GroupOrder } from '../midi/protocol'
+import { applyGroupMessages, GROUP_GAPS, GROUP_ORDERS, GROUP_SEND, partsInMask, sceneSelectMessages } from '../midi/protocol'
 import { DEFAULT_PEDAL, type PedalAction } from '../pedal/pedal'
 import { usePedalKeys } from '../pedal/usePedalKeys'
 import { colors, radius } from './theme'
 
 const SCENE_SETTLE_MS = 150
 const LOG_MAX = 200
-const GAPS = [15, 10, 5, 2, 0]
-const ORDERS: { order: GroupOrder; label: string }[] = [{ order: 'atual', label: 'Atual' }, { order: 'rapida', label: 'Rápida' }]
 const PEDAL_LABELS: Record<PedalAction, string> = {
   nextPart: 'Próxima parte (toque)',
   prevPart: 'Parte anterior (toque)',
@@ -180,14 +178,14 @@ export function DiagnosticScreen(props: { link: XpsLink | null; error: string | 
 
         <View style={s.panel}>
           <Text style={s.h2}>Velocidade da troca</Text>
-          <Text style={s.text}>Vale só nesta tela. Escolha um valor e troque de group várias vezes, conferindo se o som sempre muda certo.</Text>
+          <Text style={s.text}>Vale só nesta tela. Escolha um valor e troque de group várias vezes, conferindo se o som sempre muda certo. Para usar no show, escolha o mesmo valor em Ajustes.</Text>
           <Text style={s.label}>Intervalo entre mensagens (ms)</Text>
           <View style={s.row}>
-            {GAPS.map(g => <Choice key={g} label={String(g)} name={`Intervalo ${g} ms`} on={g === gapMs} onPress={() => setGapMs(g)} />)}
+            {GROUP_GAPS.map(g => <Choice key={g} label={String(g)} name={`Intervalo ${g} ms`} on={g === gapMs} onPress={() => setGapMs(g)} />)}
           </View>
           <Text style={s.label}>Ordem das mensagens</Text>
           <View style={s.row}>
-            {ORDERS.map(o => <Choice key={o.order} label={o.label} name={`Ordem ${o.label}`} on={o.order === order} onPress={() => setOrder(o.order)} />)}
+            {GROUP_ORDERS.map(o => <Choice key={o.order} label={o.label} name={`Ordem ${o.label}`} on={o.order === order} onPress={() => setOrder(o.order)} />)}
           </View>
         </View>
 

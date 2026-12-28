@@ -90,3 +90,15 @@ test('abre a tela de teste', async () => {
   await press('Testar teclado e pedal')
   expect(nav.push).toHaveBeenCalledWith('/diagnostic')
 })
+
+test('velocidade da troca: começa em 15 ms e Atual, e grava a escolha', async () => {
+  const button = (name: string) => screen.getByRole('button', { name })
+  expect(button('Intervalo 15 ms')).toBeSelected()
+  expect(button('Ordem Atual')).toBeSelected()
+  await press('Intervalo 5 ms')
+  await press('Ordem Rápida')
+  expect(getData().settings.groupSend).toEqual({ order: 'rapida', gapMs: 5 })
+  expect(button('Intervalo 5 ms')).toBeSelected()
+  expect(button('Intervalo 15 ms')).not.toBeSelected()
+  expect(button('Ordem Rápida')).toBeSelected()
+})

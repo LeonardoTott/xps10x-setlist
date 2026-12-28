@@ -5,6 +5,7 @@ import { router, usePreventRemove } from 'expo-router'
 import { createRecorder } from '../../auto/recorder'
 import { applyTakes, upsertSong, type Song } from '../../data/model'
 import { createKeyTracker, parseNotes } from '../../midi/notes'
+import { GROUP_SEND } from '../../midi/protocol'
 import { usePedalKeys } from '../../pedal/usePedalKeys'
 import { ShowController } from '../../show/showController'
 import { updateData, useAppData, useXps } from '../../state/store'
@@ -30,7 +31,7 @@ export function RecordScreen(props: { songId: string; part?: number }) {
 
 function Recording({ song, only }: { song: Song; only?: number }) {
   const [data] = useAppData()
-  const [sceneChannel] = useState(data.settings.sceneChannel)
+  const [{ sceneChannel, groupSend }] = useState(data.settings)
   const { holdMs, repeatGapMs } = data.settings
   const { link, status } = useXps()
   const last = song.parts.length - 1
@@ -60,7 +61,7 @@ function Recording({ song, only }: { song: Song; only?: number }) {
       shown = to
       setPartIndex(to)
       refresh()
-    }, () => {})
+    }, () => {}, { groupSend: groupSend ?? GROUP_SEND })
     ctrl.current = c
     const offs = [
       link.onMessage((d, time) => tracker.receive(parseNotes(d), time)),
@@ -68,7 +69,7 @@ function Recording({ song, only }: { song: Song; only?: number }) {
     ]
     void c.startAt({ songIndex: 0, partIndex: start })
     return () => { offs.forEach(off => off()); c.dispose(); ctrl.current = null }
-  }, [link, song, sceneChannel, start, recorder])
+  }, [link, song, sceneChannel, groupSend, start, recorder])
 
   useKeepAwake()
   usePedalKeys({ holdMs, repeatGapMs, enabled: !asking && !closing }, a => ctrl.current?.dispatch(a))
