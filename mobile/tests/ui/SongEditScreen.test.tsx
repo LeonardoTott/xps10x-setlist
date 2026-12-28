@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
-import { applyTakes, emptyData, upsertSong } from '../../src/data/model'
+import { emptyData, upsertSong } from '../../src/data/model'
+import { patchPassage, withRecording } from '../../src/data/path'
 import { applyGroupMessages, sceneSelectMessages } from '../../src/midi/protocol'
 import { connect, getData, initStore, resetStoreForTests, updateData } from '../../src/state/store'
 import { ConfirmHost } from '../../src/ui/confirm'
@@ -117,11 +118,14 @@ test('apagar pede confirmação e tira a música das setlists', async () => {
   expect(nav.back).toHaveBeenCalledTimes(1)
 })
 
-describe('trocas gravadas', () => {
-  async function open({ parts = 2, take, connected = true }: { parts?: number; take?: number[][]; connected?: boolean } = {}) {
+describe('gravação da música', () => {
+  /** `path`: índices das partes, na ordem gravada; cada trecho tem uma nota. `old`: gravação antiga na parte 1. */
+  async function open({ parts = 3, path, old, connected = true }: { parts?: number; path?: number[]; old?: boolean; connected?: boolean } = {}) {
     const d = emptyData()
-    d.songs = [{ id: 'a', title: 'A', scene: 1, parts: Array.from({ length: parts }, (_, i) => ({ id: `p${i}`, name: `Parte ${i}`, group: i + 1 })) }]
-    if (take) d.songs[0] = applyTakes(d.songs[0], new Map([['p0', take]]))
+    let song = { id: 'a', title: 'A', scene: 1, parts: Array.from({ length: parts }, (_, i) => ({ id: `p${i}`, name: `Timbre ${i}`, group: i + 1 })) }
+    if (path) song = withRecording(song, path.map((i, n) => ({ partId: `p${i}`, notes: [[60 + n]] })))
+    if (old) song = patchPassage(song, 0, { take: [[60]], autoSwitch: true })
+    d.songs = [song]
     await initStore(d)
     if (connected) {
       mockLink.current = Object.assign(new FakeLink(), { error: null, retry: async () => {} })
@@ -129,66 +133,117 @@ describe('trocas gravadas', () => {
     }
     await show('a')
   }
-  const toggle = () => screen.getByRole('switch', { name: 'Troca sozinha na parte 1' })
+  const song = () => getData().songs[0]
+  const record = (name = 'Gravar música') => screen.getByRole('button', { name })
+  const toggle = () => screen.getByRole('switch', { name: 'Troca sozinha' })
+  const save = async () => { await press('Salvar'); await act(async () => {}) }
 
-  test('Gravar trocas abre a gravação', async () => {
+  test('Gravar música abre a gravação', async () => {
     await open()
-    await press('Gravar trocas')
+    expect(screen.getByText('Ainda não gravada')).toBeOnTheScreen()
+    await press('Gravar música')
     expect(nav.push).toHaveBeenCalledWith('/record/a')
   })
 
-  test('regravar abre a gravação só daquela parte', async () => {
-    await open({ take: [[60]] })
-    await press('Regravar parte 1')
-    expect(nav.push).toHaveBeenCalledWith('/record/a?part=0')
+  test('o botão vem antes das partes', async () => {
+    await open()
+    const names = screen.getAllByRole('button').map(b => b.props.accessibilityLabel)
+    expect(names.indexOf('Gravar música')).toBeGreaterThan(-1)
+    expect(names.indexOf('Gravar música')).toBeLessThan(names.indexOf('Subir parte 1'))
+  })
+
+  test('quando não dá para gravar, diz o motivo', async () => {
+    const first = await show()
+    expect(record()).toBeDisabled()
+    expect(screen.getByText('Salve a música para poder gravar.')).toBeOnTheScreen()
+    await first.unmount()
+    const few = await open({ parts: 1 }).then(() => screen)
+    expect(few.getByText('Cadastre ao menos duas partes para gravar.')).toBeOnTheScreen()
+    expect(record()).toBeDisabled()
   })
 
   test('com mudanças pendentes pede para salvar antes', async () => {
     await open()
     await type('Nome da música', 'B')
-    await press('Gravar trocas')
-    expect(screen.getByText('Salve a música antes de gravar.')).toBeOnTheScreen()
-    expect(nav.push).not.toHaveBeenCalled()
+    expect(screen.getByText('Salve as mudanças antes de gravar.')).toBeOnTheScreen()
+    expect(record()).toBeDisabled()
   })
 
-  test('sem teclado não abre a gravação', async () => {
+  test('sem teclado não grava', async () => {
     await open({ connected: false })
-    await press('Gravar trocas')
-    expect(screen.getByText('Conecte o teclado primeiro.')).toBeOnTheScreen()
-    expect(nav.push).not.toHaveBeenCalled()
+    expect(screen.getByText('Conecte o teclado para gravar.')).toBeOnTheScreen()
+    expect(record()).toBeDisabled()
   })
 
-  test('não aparece em música nova nem com uma parte só', async () => {
-    const first = await show()
-    expect(screen.queryByRole('button', { name: 'Gravar trocas' })).toBeNull()
-    await first.unmount()
-    await open({ parts: 1 })
-    expect(screen.queryByRole('button', { name: 'Gravar trocas' })).toBeNull()
+  test('mostra o caminho gravado e deixa gravar de novo', async () => {
+    await open({ path: [0, 1, 0] })
+    expect(screen.getByText('Gravada: 3 trechos')).toBeOnTheScreen()
+    expect(screen.getByLabelText('Caminho: Timbre 0, Timbre 1, Timbre 0')).toBeOnTheScreen()
+    await press('Gravar de novo')
+    expect(nav.push).toHaveBeenCalledWith('/record/a')
   })
 
-  test('mostra o que está gravado; a última parte não tem gravação', async () => {
-    await open({ parts: 3, take: [[60]] })
-    expect(screen.getAllByText('Gravada')).toHaveLength(1)
-    expect(screen.getAllByText('Sem gravação')).toHaveLength(1)
+  test('tocar em um trecho permite regravar só ele', async () => {
+    await open({ path: [0, 1, 0, 2] })
+    expect(screen.queryByRole('button', { name: 'Regravar trecho 3' })).toBeNull()
+    await press(/^Trecho 3, Timbre 0/)
+    await press('Regravar trecho 3')
+    expect(nav.push).toHaveBeenCalledWith('/record/a?passage=2')
+  })
+
+  test('desligar a troca de um trecho não muda o outro do mesmo timbre', async () => {
+    await open({ path: [0, 1, 0, 2] })
+    await press(/^Trecho 3, Timbre 0/)
     expect(toggle()).toBeChecked()
+    await fireEvent.press(toggle())
+    expect(toggle()).not.toBeChecked()
+    await save()
+    expect(song().path!.map(p => p.autoSwitch)).toEqual([true, true, false, undefined])
+    expect(song().path![2].take).toEqual([[62]])
+  })
+
+  test('o último trecho não tem o que ajustar', async () => {
+    await open({ path: [0, 1] })
+    await press(/^Trecho 2, Timbre 1/)
+    expect(screen.queryByRole('switch', { name: 'Troca sozinha' })).toBeNull()
+    expect(screen.getByText('Último trecho: não há troca depois dele.')).toBeOnTheScreen()
+  })
+
+  test('gravação antiga continua valendo e pode ser ajustada', async () => {
+    await open({ old: true })
+    expect(screen.getByText('Gravada: 3 trechos')).toBeOnTheScreen()
+    await press(/^Trecho 1, Timbre 0/)
+    await fireEvent.press(toggle())
+    await save()
+    expect(song().path).toBeUndefined()
+    expect(song().parts[0]).toMatchObject({ take: [[60]], autoSwitch: false })
+  })
+
+  test('trecho sem gravação, em gravação antiga, só pode ser gravado', async () => {
+    await open({ old: true })
+    await press(/^Trecho 2, Timbre 1/)
+    expect(screen.queryByRole('switch', { name: 'Troca sozinha' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Regravar trecho 2' })).toBeEnabled()
   })
 
   test('gravação feita com a tela aberta sobrevive ao Salvar', async () => {
-    await open()
-    await act(async () => { await updateData(d => upsertSong(d, applyTakes(d.songs[0], new Map([['p0', [[60]]]])))) })
+    await open({ old: true })
+    await act(async () => { await updateData(d => upsertSong(d, withRecording(d.songs[0], [{ partId: 'p1', notes: [[70]] }, { partId: 'p0', notes: [] }]))) })
     expect(nav.pressBack()).toHaveBeenCalled() // gravar não conta como mudança pendente
+    expect(screen.getByText('Gravada: 2 trechos')).toBeOnTheScreen()
     await type('Nome da música', 'Outro nome')
-    await press('Salvar')
-    await act(async () => {})
-    expect(getData().songs[0]).toMatchObject({ title: 'Outro nome', parts: [{ take: [[60]], autoSwitch: true }, {}] })
+    await save()
+    expect(song()).toMatchObject({ title: 'Outro nome', path: [{ partId: 'p1', take: [[70]], autoSwitch: true }, { partId: 'p0' }] })
+    expect(song().parts[0].take).toBeUndefined()
   })
 
-  test('desligar a troca de uma parte mantém a gravação', async () => {
-    await open({ take: [[60]] })
-    await fireEvent.press(toggle())
-    expect(toggle()).not.toBeChecked()
-    await press('Salvar')
-    await act(async () => {})
-    expect(getData().songs[0].parts[0]).toMatchObject({ take: [[60]], autoSwitch: false })
+  test('mudar a ordem das partes mantém o caminho; remover uma parte tira os trechos dela', async () => {
+    await open({ path: [0, 1, 0, 2] })
+    await press('Descer parte 1')
+    expect(screen.getByLabelText('Caminho: Timbre 0, Timbre 1, Timbre 0, Timbre 2')).toBeOnTheScreen()
+    await press('Remover parte 1') // agora é o Timbre 1
+    expect(screen.getByLabelText('Caminho: Timbre 0, Timbre 2')).toBeOnTheScreen()
+    await save()
+    expect(song().path).toEqual([{ partId: 'p0', take: [[60], [62]], autoSwitch: true }, { partId: 'p2' }])
   })
 })

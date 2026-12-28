@@ -2,6 +2,6 @@ import { useLocalSearchParams } from 'expo-router'
 import { RecordScreen } from '../../ui/screens/RecordScreen'
 
 export default function RecordRoute() {
-  const { songId, part } = useLocalSearchParams<{ songId: string; part?: string }>()
-  return <RecordScreen songId={songId} part={part === undefined ? undefined : Number(part)} />
+  const { songId, passage } = useLocalSearchParams<{ songId: string; passage?: string }>()
+  return <RecordScreen songId={songId} passage={passage === undefined ? undefined : Number(passage)} />
 }

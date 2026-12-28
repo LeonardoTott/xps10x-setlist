@@ -1,6 +1,6 @@
 import {
   emptyData, upsertSong, deleteSong, upsertSetlist, deleteSetlist,
-  resolveSetlist, validateAppData, applyTakes, type AppData, type Song,
+  resolveSetlist, validateAppData, type AppData, type Song,
 } from '../../src/data/model'
 import { exportBackup, importBackup } from '../../src/data/storage'
 
@@ -98,13 +98,6 @@ test('settings.autoSwitch precisa ser booleano', () => {
   const d: any = sample(); d.settings.autoSwitch = 1
   expect(() => validateAppData(d)).toThrow('Backup inválido')
 })
-test('applyTakes grava, liga a troca e não mexe nas outras partes', () => {
-  const s = song('r', [['Intro', 1], ['Verso', 2]])
-  const r = applyTakes(s, new Map([['r-p0', [[60]]]]))
-  expect(r.parts[0]).toEqual({ ...s.parts[0], take: [[60]], autoSwitch: true })
-  expect(r.parts[1]).toEqual(s.parts[1])
-})
-
 test('velocidade da troca passa pelo backup', () => {
   const d = sample()
   d.settings.groupSend = { order: 'rapida', gapMs: 0 }

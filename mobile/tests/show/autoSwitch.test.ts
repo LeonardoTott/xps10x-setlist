@@ -1,6 +1,7 @@
 import { ShowController, type ShowView } from '../../src/show/showController'
 import { applyGroupMessages } from '../../src/midi/protocol'
 import type { Song } from '../../src/data/model'
+import { withRecording } from '../../src/data/path'
 import { FakeLink } from '../helpers/fakeLink'
 import { play, press, release } from '../helpers/play'
 
@@ -67,7 +68,7 @@ test('segue de parte em parte e para na última', async () => {
 test('nunca passa para a próxima música', async () => {
   const { c, notes } = await setup([song('a'), song('b')])
   notes(60, 62, 64, 60, 62, 64, 60, 62, 64)
-  expect(c.view.position).toEqual({ songIndex: 0, partIndex: 2 })
+  expect(c.view.position).toEqual({ songIndex: 0, stepIndex: 2, partIndex: 2 })
 })
 
 test('pedal por hábito logo depois da troca não pula uma parte', async () => {
@@ -245,4 +246,49 @@ test('depois de dispose nada mais acontece', async () => {
   notes(60, 62, 64)
   expect(link.sent).toEqual([])
   expect(views).toHaveLength(before)
+})
+
+describe('com o caminho gravado', () => {
+  const PIANO = 0, CORDAS = 1, SOLO = 2, PAD = 3
+  const recorded = (): Song => withRecording(
+    { id: 'g', title: 'g', scene: 1, parts: [1, 2, 3, 4].map((group, i) => ({ id: `g${i}`, name: `t${i}`, group })) },
+    [[PIANO, 60], [CORDAS, 70], [PIANO, 80], [SOLO, 90], [PIANO, 100]].map(([i, n]) => ({ partId: `g${i}`, notes: [[n], [n + 2], [n + 4]] })),
+  )
+  const passage = (n: number) => [n, n + 2, n + 4]
+
+  test('vai e volta entre os timbres sem pedal', async () => {
+    const { c, link, notes, part } = await setup([recorded()])
+    const seen = [60, 70, 80, 90].map(n => { notes(...passage(n)); return part() })
+    expect(seen).toEqual([CORDAS, PIANO, SOLO, PIANO])
+    notes(...passage(100))
+    expect(c.view.position).toEqual({ songIndex: 0, stepIndex: 4, partIndex: PIANO })
+    await c.whenIdle()
+    expect(link.sent.slice(-applyGroupMessages(MASKS[0]).length)).toEqual(applyGroupMessages(MASKS[0]))
+  })
+
+  test('desligado, o pedal segue o caminho', async () => {
+    const { c, part } = await setup([recorded()], { auto: false })
+    const seen = [1, 2, 3].map(() => { c.dispatch('nextPart'); return part() })
+    expect(seen).toEqual([CORDAS, PIANO, SOLO])
+  })
+
+  test('depois de uma pisada, continua acompanhando no trecho certo', async () => {
+    const { c, notes, part } = await setup([recorded()])
+    c.dispatch('nextPart'); c.dispatch('nextPart')
+    notes(...passage(60)) // notas da primeira vez no Piano, não desta
+    expect(part()).toBe(PIANO)
+    notes(...passage(80))
+    expect(part()).toBe(SOLO)
+  })
+
+  test('em um timbre fora do caminho não acompanha; o pedal retoma', async () => {
+    const { c, notes, part, auto } = await setup([recorded()])
+    c.tapPart(PAD)
+    notes(...passage(60))
+    expect([part(), auto().state]).toEqual([PAD, 'none'])
+    c.dispatch('nextPart')
+    expect(part()).toBe(CORDAS)
+    notes(...passage(70))
+    expect(part()).toBe(PIANO)
+  })
 })

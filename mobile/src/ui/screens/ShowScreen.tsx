@@ -5,12 +5,14 @@ import { NavigationBar } from 'expo-navigation-bar'
 import { router, usePreventRemove } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { resolveSetlist, upsertSong } from '../../data/model'
+import { resolveSetlist, upsertSong, type Song } from '../../data/model'
+import { songPath } from '../../data/path'
 import type { XpsLink } from '../../midi/connection'
 import { GROUP_SEND } from '../../midi/protocol'
 import { usePedalKeys } from '../../pedal/usePedalKeys'
 import { clearPosition, savedPosition, savePosition } from '../../show/resume'
 import { ShowController, type AutoView, type ShowView } from '../../show/showController'
+import { isOffPath, positionAt, type ShowPosition } from '../../show/showState'
 import { updateData, useAppData, useXps } from '../../state/store'
 import { Button, Empty, Page, PageHead, Screen, StatusPill, Toggle } from '../components'
 import { askConfirm, useConfirmOpen } from '../confirm'
@@ -55,7 +57,7 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
   const [{ holdMs, repeatGapMs, sceneChannel, groupSend }] = useState(data.settings)
   const [startAuto] = useState(data.settings.autoSwitch !== false)
   const [resumeFrom] = useState(() => savedPosition(setlistId))
-  const [view, setView] = useState<ShowView>({ position: resumeFrom ?? { songIndex: 0, partIndex: 0 }, status: link.status, warning: null, busy: false, auto: { state: startAuto ? 'none' : 'off', progress: 0 } })
+  const [view, setView] = useState<ShowView>({ position: resumeFrom ?? positionAt(songs, 0, 0), status: link.status, warning: null, busy: false, auto: { state: startAuto ? 'none' : 'off', progress: 0 } })
   const [leaving, setLeaving] = useState(false)
   const ctrl = useRef<ShowController | null>(null)
   const narrow = useIsNarrow()
@@ -81,9 +83,9 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
   useKeepAwake()
   usePedalKeys({ holdMs, repeatGapMs, enabled: !asking && !leaving }, a => ctrl.current?.dispatch(a))
 
-  const { songIndex, partIndex } = view.position
+  const { songIndex, stepIndex, partIndex } = view.position
   // guarda a posição para retomar se o app fechar sem querer
-  useEffect(() => { if (!leaving) void savePosition(setlistId, { songIndex, partIndex }) }, [setlistId, songIndex, partIndex, leaving])
+  useEffect(() => { if (!leaving) void savePosition(setlistId, { songIndex, stepIndex, partIndex }) }, [setlistId, songIndex, stepIndex, partIndex, leaving])
 
   const allowLeave = usePreventRemove(!leaving, ({ repeat }) => { void leave(repeat) })
   async function leave(go: () => void) {
@@ -119,6 +121,7 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
           <Text style={s.count}><Text style={s.countNow}>{songIndex + 1}</Text> / {songs.length}</Text>
         </View>
 
+        {song.path && <PathStatus song={song} position={view.position} />}
         <AutoStatus auto={view.auto} />
 
         <ScrollView style={s.fill} contentContainerStyle={s.parts}>
@@ -156,6 +159,20 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
         </View>
       </View>
     </SafeAreaView>
+  )
+}
+
+/** Ponto da música no caminho gravado e o timbre que vem depois. */
+function PathStatus({ song, position }: { song: Song; position: ShowPosition }) {
+  const path = songPath(song)
+  const nameOf = (partId?: string) => song.parts.find(p => p.id === partId)?.name
+  const where = isOffPath(position, song) ? 'fora da gravação' : `${position.stepIndex + 1} de ${path.length}`
+  const next = nameOf(path[position.stepIndex + 1]?.partId)
+  return (
+    <View style={s.path}>
+      <Text numberOfLines={1} style={s.pathNow}>{`Agora: ${song.parts[position.partIndex]?.name} (${where})`}</Text>
+      <Text numberOfLines={1} style={s.pathNext}>{next ? `Depois: ${next}` : 'Fim da gravação'}</Text>
+    </View>
   )
 }
 
@@ -239,6 +256,9 @@ const s = StyleSheet.create({
   titleNarrow: { fontSize: 44, lineHeight: 53 },
   count: { paddingVertical: 4, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.fresta, backgroundColor: colors.chassi, color: colors.grafite, fontFamily: fonts.titulo, fontSize: 24 },
   countNow: { color: colors.papel, fontFamily: fonts.tituloForte },
+  path: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 24, rowGap: 2 },
+  pathNow: { color: colors.grafite, fontFamily: fonts.textoForte, fontSize: 20, lineHeight: 26 },
+  pathNext: { color: colors.papel, fontFamily: fonts.titulo, fontSize: 28, lineHeight: 34 },
   auto: { height: 28, justifyContent: 'center' },
   autoText: { color: colors.grafite, fontFamily: fonts.textoForte, fontSize: 20, lineHeight: 28 },
   autoLost: { color: colors.alerta },

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { applyTakes, emptyData, upsertSetlist, upsertSong, type AppData, type Song } from '../../src/data/model'
+import { emptyData, upsertSetlist, upsertSong, type AppData, type Song } from '../../src/data/model'
+import { patchPassage, withRecording } from '../../src/data/path'
 import { applyGroupMessages } from '../../src/midi/protocol'
 import type { PedalAction } from '../../src/pedal/pedal'
 import { loadResume } from '../../src/show/resume'
@@ -163,7 +164,7 @@ describe('troca automática', () => {
   beforeEach(async () => {
     link = new FakeLink()
     const d = data()
-    await initStore(upsertSong(d, applyTakes(d.songs[0], new Map([['a0', [[60], [62], [64]]]]))))
+    await initStore(upsertSong(d, patchPassage(d.songs[0], 0, { take: [[60], [62], [64]], autoSwitch: true })))
   })
 
   test('começa ligada, mostra o andamento e troca no fim da parte', async () => {
@@ -216,6 +217,46 @@ describe('troca automática', () => {
     expect(link.sent).toEqual([])
     await hit(60, 62, 64)
     expect(button(/^Verso/)).toBeSelected()
+  })
+})
+
+describe('música com o caminho gravado', () => {
+  beforeEach(async () => {
+    const d = data()
+    await initStore(upsertSong(d, withRecording(d.songs[0], ['a0', 'a1', 'a0'].map(partId => ({ partId, notes: [[60]] })))))
+  })
+
+  test('mostra o ponto da música e o próximo timbre', async () => {
+    await show()
+    expect(screen.getByText('Agora: Intro (1 de 3)')).toBeOnTheScreen()
+    expect(screen.getByText('Depois: Verso')).toBeOnTheScreen()
+    await act(async () => mockPedal.act('nextPart'))
+    await act(async () => mockPedal.act('nextPart'))
+    expect(button(/^Intro/)).toBeSelected()
+    expect(screen.getByText('Agora: Intro (3 de 3)')).toBeOnTheScreen()
+    expect(screen.getByText('Fim da gravação')).toBeOnTheScreen()
+  })
+
+  test('timbre fora da gravação', async () => {
+    await show()
+    await press(/^Refrão/)
+    expect(screen.getByText('Agora: Refrão (fora da gravação)')).toBeOnTheScreen()
+    expect(screen.getByText('Depois: Verso')).toBeOnTheScreen()
+  })
+
+  test('reabrir o show retoma o mesmo trecho', async () => {
+    const first = await show()
+    await act(async () => mockPedal.act('nextPart'))
+    await act(async () => mockPedal.act('nextPart'))
+    await first.unmount()
+    await show()
+    expect(screen.getByText('Agora: Intro (3 de 3)')).toBeOnTheScreen()
+  })
+
+  test('música sem caminho não mostra essa linha', async () => {
+    await show()
+    await press(/^Próxima música/)
+    expect(screen.queryByText(/^Agora:/)).toBeNull()
   })
 })
 

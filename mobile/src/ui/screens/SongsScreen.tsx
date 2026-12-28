@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { router } from 'expo-router'
+import { isRecorded } from '../../data/path'
 import { useAppData } from '../../state/store'
 import { Button, Empty, ListBox, Page, PageHead, partCount, RowMain, RowText, SceneTag, SearchInput, songCount } from '../components'
 import { IconChevron, IconPlus } from '../icons'
@@ -27,7 +28,7 @@ export function SongsScreen() {
       {shown.length > 0 && (
         <ListBox>
           {shown.map((s, i) => {
-            const meta = `${s.artist ? `${s.artist}, ` : ''}${partCount(s.parts.length)}`
+            const meta = `${s.artist ? `${s.artist}, ` : ''}${partCount(s.parts.length)}${isRecorded(s) ? ', gravada' : ''}`
             return (
               <View key={s.id} style={i > 0 && st.separator}>
                 <RowMain label={`${s.title}, cena ${s.scene}, ${meta}`} onPress={() => router.push(`/song/${s.id}`)}>

@@ -1,12 +1,13 @@
 import { createFollower, type Follower } from '../auto/follower'
 import type { Song } from '../data/model'
+import { songPath } from '../data/path'
 import type { ConnStatus, XpsLink } from '../midi/connection'
 import { createKeyTracker, parseNotes } from '../midi/notes'
 import { applyGroupMessages, GROUP_SEND, sceneSelectMessages, type GroupSend } from '../midi/protocol'
 import type { PedalAction } from '../pedal/pedal'
-import { goToPart, goToSong, step, type ShowPosition } from './showState'
+import { goToPart, goToSong, isOffPath, positionAt, step, type ShowPosition } from './showState'
 
-/** `none`: a parte atual não troca sozinha (sem gravação, desligada nela, ou última parte). */
+/** `none`: o trecho atual não troca sozinho (sem gravação, desligado nele, último trecho ou timbre fora do caminho). */
 export interface AutoView { state: 'off' | 'none' | 'following' | 'lost'; progress: number }
 
 export interface ShowView { position: ShowPosition; status: ConnStatus; warning: string | null; busy: boolean; auto: AutoView }
@@ -33,7 +34,7 @@ const msgEmptyGroup = (g: number) => `O group ${g} desta cena está vazio.`
  * A posição muda na hora; o teclado é atualizado depois, sempre para a posição mais recente.
  */
 export class ShowController {
-  private position: ShowPosition = { songIndex: 0, partIndex: 0 }
+  private position: ShowPosition
   private warning: string | null = null
   private loadedSong: number | null = null
   private masks: number[] | null = null
@@ -62,6 +63,7 @@ export class ShowController {
   ) {
     this.opts = { ...DEFAULTS, ...opts }
     this.auto = this.opts.auto
+    this.position = positionAt(songs, 0, 0)
     this.unsubscribe.push(
       link.onStatus(s => this.handleStatus(s)),
       link.onMessage((d, time) => { if (!this.disposed) this.keys.receive(parseNotes(d), time) }),
@@ -69,13 +71,15 @@ export class ShowController {
   }
 
   start(): Promise<void> {
-    return this.startAt({ songIndex: 0, partIndex: 0 })
+    return this.startAt(positionAt(this.songs, 0, 0))
   }
 
   /** Abre o show numa posição (ex.: retomar depois de sair sem querer). */
   startAt(pos: ShowPosition): Promise<void> {
     const song = this.songs[pos.songIndex]
-    this.position = song && pos.partIndex >= 0 && pos.partIndex < Math.max(song.parts.length, 1) ? pos : { songIndex: 0, partIndex: 0 }
+    const within = (i: number, length: number) => i >= 0 && i < Math.max(length, 1)
+    const valid = song && within(pos.partIndex, song.parts.length) && within(pos.stepIndex, songPath(song).length)
+    this.position = valid ? pos : positionAt(this.songs, 0, 0)
     this.loadedSong = null
     this.epoch++
     this.follow()
@@ -124,7 +128,7 @@ export class ShowController {
 
   private moveTo(next: ShowPosition, force = false) {
     const sameSong = next.songIndex === this.position.songIndex
-    if (!force && sameSong && next.partIndex === this.position.partIndex) return
+    if (!force && sameSong && next.partIndex === this.position.partIndex && next.stepIndex === this.position.stepIndex) return
     this.position = next
     this.switchedAt = null
     this.follow()
@@ -135,15 +139,17 @@ export class ShowController {
   // ---- Troca automática ----
 
   /**
-   * Começa a acompanhar a parte atual, se ela troca sozinha. O que já foi tocado, inclusive o acorde ainda
-   * apertado, fica na parte anterior: com o mesmo riff nas duas partes, contá-lo aqui trocaria cedo demais.
+   * Começa a acompanhar o trecho atual, se ele troca sozinho. O que já foi tocado, inclusive o acorde ainda
+   * apertado, fica no trecho anterior: com o mesmo riff nos dois, contá-lo aqui trocaria cedo demais.
    */
   private follow() {
     this.keys.reset()
-    const parts = this.songs[this.position.songIndex]?.parts ?? []
-    const part = parts[this.position.partIndex]
-    const eligible = part?.autoSwitch && part.take?.length && this.position.partIndex < parts.length - 1
-    this.follower = eligible ? createFollower(part.take!) : null
+    this.follower = null
+    const song = this.songs[this.position.songIndex]
+    if (!song || isOffPath(this.position, song)) return
+    const path = songPath(song)
+    const passage = path[this.position.stepIndex]
+    if (passage?.autoSwitch && passage.take?.length && this.position.stepIndex < path.length - 1) this.follower = createFollower(passage.take)
   }
 
   private handleAttack(notes: number[]) {

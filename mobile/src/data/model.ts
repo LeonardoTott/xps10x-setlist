@@ -6,9 +6,16 @@ export interface Part {
   id: string
   name: string
   group: number
-  /** Notas gravadas da parte: um item por ataque (acorde ou nota), na ordem tocada. */
+  /** Gravação antiga, de antes de `Song.path`: só vale em música sem caminho. */
   take?: number[][]
-  /** Troca sozinha para a próxima parte no fim da gravação. */
+  autoSwitch?: boolean
+}
+/** Uma passagem por um timbre (parte) durante a música. */
+export interface Passage {
+  partId: string
+  /** Notas gravadas: um item por ataque (acorde ou nota), na ordem tocada. */
+  take?: number[][]
+  /** Troca sozinha para o próximo trecho no fim da gravação. */
   autoSwitch?: boolean
 }
 export interface Song {
@@ -17,6 +24,8 @@ export interface Song {
   artist?: string
   scene: number
   parts: Part[]
+  /** Caminho gravado, com idas e voltas entre as partes. Ausente: segue a lista (ver `songPath`). */
+  path?: Passage[]
   /** Última leitura dos 8 groups da cena (máscaras de partes). */
   groupMasks?: number[]
 }
@@ -46,17 +55,6 @@ function upsert<T extends { id: string }>(list: T[], item: T): T[] {
 
 export function upsertSong(d: AppData, s: Song): AppData {
   return { ...d, songs: upsert(d.songs, s) }
-}
-
-/** Guarda as gravações nas partes (pelo id) e liga a troca automática delas. */
-export function applyTakes(song: Song, takes: ReadonlyMap<string, number[][]>): Song {
-  return {
-    ...song,
-    parts: song.parts.map(p => {
-      const take = takes.get(p.id)
-      return take ? { ...p, take, autoSwitch: true } : p
-    }),
-  }
 }
 
 export function deleteSong(d: AppData, id: string): AppData {
@@ -92,6 +90,7 @@ const isStr = (x: unknown) => typeof x === 'string'
 const isOptBool = (x: unknown) => x === undefined || typeof x === 'boolean'
 const isGroupSend = (x: unknown) => isObj(x) && isInt(x.gapMs, 0, 1000) && GROUP_ORDERS.some(o => o.order === x.order)
 const isTake = (x: unknown) => Array.isArray(x) && x.every(a => Array.isArray(a) && a.length > 0 && a.every(n => isInt(n, 0, 127)))
+const isRecording = (x: Record<string, unknown>) => (x.take === undefined || isTake(x.take)) && isOptBool(x.autoSwitch)
 
 export function validateAppData(x: unknown): AppData {
   if (!isObj(x)) fail('não é um objeto')
@@ -109,8 +108,11 @@ export function validateAppData(x: unknown): AppData {
     if (!Array.isArray(s.parts)) fail(`partes ausentes em "${s.title}"`)
     for (const p of s.parts as unknown[]) {
       if (!isObj(p) || !isStr(p.id) || !isStr(p.name) || !isInt(p.group, 1, 8)) fail(`parte inválida em "${s.title}"`)
-      if ((p.take !== undefined && !isTake(p.take)) || !isOptBool(p.autoSwitch)) fail(`gravação inválida em "${s.title}"`)
+      if (!isRecording(p)) fail(`gravação inválida em "${s.title}"`)
     }
+    const partIds = new Set((s.parts as Part[]).map(p => p.id))
+    const isPassage = (p: unknown) => isObj(p) && partIds.has(p.partId as string) && isRecording(p)
+    if (s.path !== undefined && !(Array.isArray(s.path) && s.path.every(isPassage))) fail(`caminho gravado inválido em "${s.title}"`)
     if (s.groupMasks !== undefined && (!Array.isArray(s.groupMasks) || s.groupMasks.length !== 8 || !s.groupMasks.every(m => isInt(m, 0, 255)))) {
       fail(`groups lidos inválidos em "${s.title}"`)
     }

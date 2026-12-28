@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import { emptyData } from '../../src/data/model'
+import { patchPassage, songPath, withRecording } from '../../src/data/path'
 import { applyGroupMessages } from '../../src/midi/protocol'
 import type { PedalAction } from '../../src/pedal/pedal'
 import { connect, getData, initStore, resetStoreForTests, updateData } from '../../src/state/store'
@@ -19,13 +20,20 @@ jest.mock('../../src/pedal/usePedalKeys', () => ({
 }))
 
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }))
-const parts = () => getData().songs[0].parts
+const saved = () => getData().songs[0]
+/** O caminho salvo: nome do timbre e notas de cada trecho. */
+const path = () => songPath(saved()).map(p => [saved().parts.find(x => x.id === p.partId)!.name, p.take])
+const strip = () => screen.getByLabelText(/^Caminho:/).props.accessibilityLabel
+const save = async () => { await press('Salvar gravação'); await act(async () => {}) }
+const settle = () => act(async () => { await new Promise(r => setTimeout(r, 200)) })
+/** Responde ao diálogo aberto; o botão dele é o último com esse nome. */
+const answer = async (name: string) => { await fireEvent.press(screen.getAllByRole('button', { name }).at(-1)!); await act(async () => {}) }
 let link: FakeLink
 const hit = (...notes: number[]) => act(async () => play(link, notes))
 const next = () => act(async () => mockPedal.act('nextPart'))
 
-async function show(part?: number) {
-  const r = await render(<><RecordScreen songId="a" part={part} /><ConfirmHost /></>)
+async function show(passage?: number) {
+  const r = await render(<><RecordScreen songId="a" passage={passage} /><ConfirmHost /></>)
   await act(async () => {})
   return r
 }
@@ -41,44 +49,137 @@ beforeEach(async () => {
   await connect()
 })
 
-test('grava as partes que terminaram com uma troca e salva', async () => {
+test('grava a música com idas e voltas e salva o caminho', async () => {
   await show()
+  expect(screen.getByText('Pronto. Toque para começar a gravar.')).toBeOnTheScreen()
   await hit(60)
-  expect(screen.getByText('1 toque gravado')).toBeOnTheScreen()
+  expect(screen.getByText('Gravando')).toBeOnTheScreen()
+  expect(screen.getByText('1 toque')).toBeOnTheScreen()
   await next()
   await hit(62); await hit(64, 67)
-  expect(screen.getByText('2 toques gravados')).toBeOnTheScreen()
-  await next()
-  expect(screen.getByText('Esta é a última parte. Não precisa gravar.')).toBeOnTheScreen()
-  await press('Salvar gravação')
-  await act(async () => {})
-  expect(parts()[0]).toMatchObject({ take: [[60]], autoSwitch: true })
-  expect(parts()[1]).toMatchObject({ take: [[62], [64, 67]], autoSwitch: true })
-  expect(parts()[2].take).toBeUndefined()
+  expect(screen.getByText('2 toques')).toBeOnTheScreen()
+  expect(screen.getByText('2º trecho')).toBeOnTheScreen()
+  await press(/^Intro/)
+  await hit(65)
+  await press(/^Refrão/)
+  await hit(69)
+  await press(/^Intro/)
+  expect(strip()).toBe('Caminho: Intro, Verso, Intro, Refrão, Intro')
+  await save()
+  expect(path()).toEqual([['Intro', [[60]]], ['Verso', [[62], [64, 67]]], ['Intro', [[65]]], ['Refrão', [[69]]], ['Intro', undefined]])
+  expect(saved().path!.map(p => p.autoSwitch)).toEqual([true, true, true, true, undefined])
   expect(nav.allow).toHaveBeenCalled()
   expect(nav.back).toHaveBeenCalledTimes(1)
 })
 
-test('tocar na próxima parte da tela também encerra a gravação da atual', async () => {
+test('o pedal passa por um timbre sem gravá-lo', async () => {
   await show()
+  await press(/^Refrão/)
   await hit(60)
-  await press(/^Verso/)
-  await press('Salvar gravação')
-  await act(async () => {})
-  expect(parts()[0].take).toEqual([[60]])
+  await act(async () => mockPedal.act('prevPart'))
+  await act(async () => mockPedal.act('prevPart'))
+  expect(strip()).toBe('Caminho: Refrão, Intro')
 })
 
-test('voltar uma parte recomeça a gravação dela', async () => {
+test('na música já gravada, o pedal da gravação anda pela lista', async () => {
+  await initStore({ ...getData(), songs: [withRecording(saved(), [{ partId: 'p2', notes: [[60]] }, { partId: 'p0', notes: [] }])] })
+  await show()
+  expect(screen.getByRole('button', { name: /^Intro/ })).toBeSelected()
+  await next()
+  expect(screen.getByRole('button', { name: /^Verso/ })).toBeSelected()
+})
+
+test('Refazer trecho apaga as notas do trecho atual; sem notas, volta ao anterior', async () => {
+  await show()
+  expect(screen.getByRole('button', { name: 'Refazer trecho' })).toBeDisabled()
+  await hit(60); await next(); await hit(62)
+  await press('Refazer trecho')
+  expect(screen.getByText('0 toques')).toBeOnTheScreen()
+  expect(screen.getByRole('button', { name: /^Verso/ })).toBeSelected()
+  await settle()
+  link.sent = []
+  await press('Refazer trecho')
+  await settle()
+  expect(screen.getByRole('button', { name: /^Intro/ })).toBeSelected()
+  expect(link.sent).toEqual(applyGroupMessages(1))
+  await hit(61); await next()
+  await save()
+  expect(path()).toEqual([['Intro', [[61]]], ['Verso', undefined]])
+})
+
+describe('Resetar gravação', () => {
+  test('pergunta, apaga tudo e volta ao começo; a gravação salva fica', async () => {
+    await initStore({ ...getData(), songs: [withRecording(saved(), [{ partId: 'p1', notes: [[50]] }, { partId: 'p0', notes: [] }])] })
+    const before = getData()
+    await show()
+    expect(screen.getByRole('button', { name: 'Resetar gravação' })).toBeDisabled()
+    await hit(60); await next(); await hit(62)
+    await press('Resetar gravação')
+    expect(screen.getByText('Resetar a gravação?')).toBeOnTheScreen()
+    await answer('Resetar')
+    expect(screen.getByRole('button', { name: /^Intro/ })).toBeSelected()
+    expect(screen.getByText('Pronto. Toque para começar a gravar.')).toBeOnTheScreen()
+    expect(screen.getByRole('button', { name: 'Salvar gravação' })).toBeDisabled()
+    expect(getData()).toEqual(before)
+    await hit(70); await next()
+    await save()
+    expect(path()).toEqual([['Intro', [[70]]], ['Verso', undefined]])
+  })
+
+  test('cancelar mantém tudo', async () => {
+    await show()
+    await hit(60); await next()
+    await press('Resetar gravação')
+    await answer('Cancelar')
+    expect(strip()).toBe('Caminho: Intro, Verso')
+  })
+
+  test('uma tecla ainda apertada não entra na gravação nova', async () => {
+    await show()
+    await hit(60); await next()
+    await act(async () => pressKeys(link, [62]))
+    await press('Resetar gravação')
+    await answer('Resetar')
+    await act(async () => release(link, [62]))
+    await hit(70); await next()
+    await save()
+    expect(path()).toEqual([['Intro', [[70]]], ['Verso', undefined]])
+  })
+})
+
+test('avisa os timbres que ficaram fora da gravação', async () => {
   await show()
   await hit(60); await next()
-  await act(async () => mockPedal.act('prevPart'))
-  await hit(61); await next()
-  await press('Salvar gravação')
-  await act(async () => {})
-  expect(parts()[0].take).toEqual([[61]])
+  expect(screen.getByText('Fora da gravação até agora: Refrão. No show, troque para ele pela tela.')).toBeOnTheScreen()
+  await hit(62); await next()
+  expect(screen.queryByText(/^Fora da gravação/)).toBeNull()
 })
 
-test('sem nenhuma parte encerrada não há o que salvar', async () => {
+describe('regravar um trecho', () => {
+  test('só mexe nele e termina na troca', async () => {
+    await initStore({ ...getData(), songs: [withRecording(saved(), [
+      { partId: 'p0', notes: [[60]] }, { partId: 'p1', notes: [[62]] }, { partId: 'p0', notes: [[64]] }, { partId: 'p2', notes: [] },
+    ])] })
+    await show(2)
+    expect(screen.getByText('Regravar trecho 3')).toBeOnTheScreen()
+    expect(screen.getByRole('button', { name: /^Intro/ })).toBeSelected()
+    await hit(70); await next(); await hit(71)
+    expect(screen.getByText('Trecho regravado. Agora é só salvar.')).toBeOnTheScreen()
+    await save()
+    expect(path()).toEqual([['Intro', [[60]]], ['Verso', [[62]]], ['Intro', [[70]]], ['Refrão', undefined]])
+  })
+
+  test('em gravação antiga, muda só a parte', async () => {
+    await initStore({ ...getData(), songs: [patchPassage(saved(), 0, { take: [[60]], autoSwitch: true })] })
+    await show(1)
+    await hit(62); await next()
+    await save()
+    expect(saved().path).toBeUndefined()
+    expect(path()).toEqual([['Intro', [[60]]], ['Verso', [[62]]], ['Refrão', undefined]])
+  })
+})
+
+test('sem nenhuma troca não há o que salvar', async () => {
   await show()
   await hit(60)
   expect(screen.getByRole('button', { name: 'Salvar gravação' })).toBeDisabled()
@@ -109,17 +210,8 @@ test('sair com notas gravadas pergunta antes', async () => {
   expect(left).toHaveBeenCalledTimes(1)
 })
 
-test('regravar uma parte só mexe nela', async () => {
-  await show(1)
-  expect(screen.getByRole('button', { name: /^Verso/ })).toBeSelected()
-  await hit(62); await next(); await hit(65)
-  await press('Salvar gravação')
-  await act(async () => {})
-  expect(parts().map(p => p.take)).toEqual([undefined, [[62]], undefined])
-})
-
 test('a gravação não troca de parte sozinha', async () => {
-  await initStore({ ...getData(), songs: [{ ...getData().songs[0], parts: parts().map(p => ({ ...p, take: [[60]], autoSwitch: true })) }] })
+  await initStore({ ...getData(), songs: [{ ...getData().songs[0], parts: saved().parts.map(p => ({ ...p, take: [[60]], autoSwitch: true })) }] })
   await show()
   await hit(60)
   expect(screen.getByRole('button', { name: /^Intro/ })).toBeSelected()
@@ -131,6 +223,22 @@ test('cabo cai: avisa, e o que já foi gravado pode ser salvo', async () => {
   await act(async () => link.setStatus('disconnected'))
   expect(screen.getByText('Conecte o teclado para gravar.')).toBeOnTheScreen()
   expect(screen.getByRole('button', { name: 'Salvar gravação' })).toBeEnabled()
+})
+
+test('se a conexão for refeita no meio, o teclado continua no timbre da gravação', async () => {
+  await show()
+  await hit(60); await next()
+  const again = new FakeLink()
+  mockLink.current = Object.assign(again, { error: null, retry: async () => {} })
+  const data = getData()
+  await act(async () => { resetStoreForTests(); await initStore(data); await connect() })
+  await settle()
+  expect(screen.getByRole('button', { name: /^Verso/ })).toBeSelected()
+  expect(again.sent.slice(-applyGroupMessages(2).length)).toEqual(applyGroupMessages(2))
+  await act(async () => play(again, [62]))
+  await press(/^Intro/)
+  await save()
+  expect(path()).toEqual([['Intro', [[60]]], ['Verso', [[62]]], ['Intro', undefined]])
 })
 
 test('sem teclado: avisa e não deixa salvar', async () => {
@@ -152,9 +260,8 @@ test('um aviso do teclado no meio do acorde não divide o acorde', async () => {
   await show()
   await act(async () => { pressKeys(link, [60]); link.setStatus('connected'); pressKeys(link, [64]); release(link, [60, 64]) })
   await next()
-  await press('Salvar gravação')
-  await act(async () => {})
-  expect(parts()[0].take).toEqual([[60, 64]])
+  await save()
+  expect(path()[0]).toEqual(['Intro', [[60, 64]]])
 })
 
 test('a gravação troca de group na velocidade escolhida nos Ajustes', async () => {

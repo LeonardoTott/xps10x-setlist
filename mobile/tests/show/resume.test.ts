@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { clearPosition, loadResume, savedPosition, savePosition } from '../../src/show/resume'
 
 const HOUR = 3_600_000
-const pos = { songIndex: 2, partIndex: 1 }
+const pos = { songIndex: 2, stepIndex: 3, partIndex: 1 }
 
 beforeEach(async () => { await AsyncStorage.clear(); await loadResume(0) })
 
@@ -31,7 +31,8 @@ test('sair de propósito apaga também do disco', async () => {
   expect(savedPosition('s')).toBeNull()
 })
 
-test.each(['lixo', 'null', '{"setlistId":"s"}', '{"setlistId":"s","at":0,"position":{"songIndex":"a","partIndex":0}}'])(
+test.each(['lixo', 'null', '{"setlistId":"s"}', '{"setlistId":"s","at":0,"position":{"songIndex":"a","stepIndex":0,"partIndex":0}}',
+  '{"setlistId":"s","at":0,"position":{"songIndex":1,"partIndex":0}}'])(
   'registro inválido (%s) é ignorado', async text => {
     await AsyncStorage.setItem('xps-show', text)
     await loadResume(1)

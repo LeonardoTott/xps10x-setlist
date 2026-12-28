@@ -35,7 +35,7 @@ C:\Android\sdk\platform-tools\adb.exe install -r android\app\build\outputs\apk\r
 
 - `src/midi`: protocolo e conexão USB
 - `src/pedal` e `modules/pedal-keys`: pedal (toque = parte, segurar = música)
-- `src/auto`: gravação das trocas e acompanhamento das notas no show
+- `src/auto`: gravação da música, com idas e voltas entre timbres, e acompanhamento das notas no show
 - `src/show`: regras do show, troca automática e retomada da posição
 - `src/data`, `src/state`: dados salvos no aparelho e backup
 - `src/ui`, `src/app`: telas e rotas

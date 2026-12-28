@@ -14,7 +14,7 @@ export async function loadResume(now = Date.now()): Promise<void> {
   try {
     const s = JSON.parse((await AsyncStorage.getItem(KEY)) ?? 'null') as Saved | null
     const ok = s && typeof s.setlistId === 'string' && Number.isFinite(s.at) && now - s.at <= VALID_MS
-      && Number.isInteger(s.position?.songIndex) && Number.isInteger(s.position?.partIndex)
+      && Number.isInteger(s.position?.songIndex) && Number.isInteger(s.position?.stepIndex) && Number.isInteger(s.position?.partIndex)
     if (ok) saved = s
   } catch {
     // sem posição salva: o show começa do início

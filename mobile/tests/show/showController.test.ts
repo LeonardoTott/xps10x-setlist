@@ -37,7 +37,7 @@ test('tapSong pula direto para a música', async () => {
   await c.start()
   link.sent = []
   c.tapSong(2)
-  expect(last().position).toEqual({ songIndex: 2, partIndex: 0 })
+  expect(last().position).toEqual({ songIndex: 2, stepIndex: 0, partIndex: 0 })
   await c.whenIdle()
   expect(link.sent).toEqual([...sceneSelectMessages(0, 30), ...applyGroupMessages(MASKS[2])])
 })
@@ -47,7 +47,7 @@ test('tapPart troca a parte', async () => {
   await c.start()
   link.sent = []
   c.tapPart(1)
-  expect(last().position).toEqual({ songIndex: 0, partIndex: 1 })
+  expect(last().position).toEqual({ songIndex: 0, stepIndex: 1, partIndex: 1 })
   await c.whenIdle()
   expect(link.sent).toEqual(applyGroupMessages(MASKS[2]))
 })
@@ -105,7 +105,7 @@ test('pisadas rápidas durante a leitura: termina na última posição', async (
   link.sent = []
   c.dispatch('nextSong')
   c.dispatch('nextSong')
-  expect(last().position).toEqual({ songIndex: 2, partIndex: 0 })
+  expect(last().position).toEqual({ songIndex: 2, stepIndex: 0, partIndex: 0 })
   // a cena da música 1 pode sair, mas nenhum group dela pode ser aplicado depois da cena da música 2
   await answerReads()
   await c.whenIdle()
@@ -188,8 +188,8 @@ describe('cabo cai durante a sincronização', () => {
 
   test('startAt retoma na posição pedida', async () => {
     const { c, link, last } = setup(songs)
-    await c.startAt({ songIndex: 2, partIndex: 1 })
-    expect(last().position).toEqual({ songIndex: 2, partIndex: 1 })
+    await c.startAt({ songIndex: 2, stepIndex: 1, partIndex: 1 })
+    expect(last().position).toEqual({ songIndex: 2, stepIndex: 1, partIndex: 1 })
     expect(link.sent).toEqual([...sceneSelectMessages(0, 30), ...applyGroupMessages(MASKS[0])])
   })
 })
