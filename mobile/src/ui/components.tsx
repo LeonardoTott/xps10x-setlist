@@ -10,11 +10,11 @@ import { colors, fonts, radius, useIsNarrow } from './theme'
 type Tone = 'default' | 'primary' | 'quiet' | 'danger' | 'solidDanger'
 
 const TONES: Record<Tone, { bg: string; pressed: string; border: string; fg: string }> = {
-  default: { bg: colors.chassiAlto, pressed: '#29324a', border: colors.frestaForte, fg: colors.papel },
-  primary: { bg: colors.led, pressed: '#ffc061', border: colors.led, fg: colors.ledTinta },
+  default: { bg: colors.chassiAlto, pressed: '#303034', border: colors.frestaForte, fg: colors.papel },
+  primary: { bg: colors.ledCheio, pressed: '#a80f16', border: colors.ledCheio, fg: colors.ledTinta },
   quiet: { bg: 'transparent', pressed: colors.chassiAlto, border: 'transparent', fg: colors.grafite },
   danger: { bg: 'transparent', pressed: colors.alertaFundo, border: 'transparent', fg: colors.alerta },
-  solidDanger: { bg: colors.alerta, pressed: '#ff7373', border: colors.alerta, fg: colors.alertaTinta },
+  solidDanger: { bg: colors.alerta, pressed: '#ffc061', border: colors.alerta, fg: colors.alertaTinta },
 }
 
 export function Button(props: {
@@ -296,7 +296,7 @@ const s = StyleSheet.create({
   pressed: { opacity: 0.75 },
   toggle: { minHeight: 48, minWidth: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },
   track: { width: 46, height: 26, padding: 3, borderRadius: 13, borderWidth: 1, borderColor: colors.frestaForte, backgroundColor: colors.chassiFundo },
-  trackOn: { borderColor: colors.ledBorda, backgroundColor: '#392a0d' },
+  trackOn: { borderColor: colors.ledBorda, backgroundColor: colors.ledFundoOpaco },
   knob: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.grafiteEscuro },
   knobOn: { alignSelf: 'flex-end', backgroundColor: colors.led },
   toggleText: { color: colors.grafite, fontFamily: fonts.textoForte, fontSize: 16 },
@@ -332,8 +332,8 @@ const s = StyleSheet.create({
   panel: { backgroundColor: colors.chassi, borderColor: colors.fresta, borderWidth: 1, borderRadius: radius.bloco, padding: 22, gap: 18 },
   hint: { color: colors.grafite, fontFamily: fonts.texto, fontSize: 16, lineHeight: 23 },
   empty: { alignItems: 'flex-start', gap: 14, padding: 26, borderRadius: radius.bloco, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.frestaForte },
-  notice: { paddingVertical: 14, paddingHorizontal: 18, borderRadius: radius.ctl, borderWidth: 1, overflow: 'hidden', fontFamily: fonts.texto, fontSize: 16, backgroundColor: colors.ledFundo, borderColor: 'rgba(255, 178, 62, 0.25)', color: '#ffd79a' },
-  noticeError: { backgroundColor: colors.alertaFundo, borderColor: 'rgba(255, 91, 91, 0.3)', color: '#ffb3b3' },
+  notice: { paddingVertical: 14, paddingHorizontal: 18, borderRadius: radius.ctl, borderWidth: 1, overflow: 'hidden', fontFamily: fonts.texto, fontSize: 16, backgroundColor: colors.chassiAlto, borderColor: colors.frestaForte, color: colors.papel },
+  noticeError: { backgroundColor: colors.alertaFundo, borderColor: 'rgba(255, 178, 62, 0.3)', color: '#ffd79a' },
   rowText: { flex: 1, minWidth: 0 },
   rowTitle: { color: colors.papel, fontFamily: fonts.titulo, fontSize: 24, lineHeight: 29 },
   rowMeta: { color: colors.grafite, fontFamily: fonts.texto, fontSize: 15 },
@@ -341,15 +341,15 @@ const s = StyleSheet.create({
   sceneLabel: { color: colors.grafite, fontFamily: fonts.textoForte, fontSize: 11, lineHeight: 13 },
   sceneNum: { color: colors.papel, fontFamily: fonts.tituloForte, fontSize: 21, lineHeight: 23 },
   pads: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.fresta, backgroundColor: colors.chassiFundo },
-  pad: { flexGrow: 1, minHeight: 64, paddingTop: 12, paddingBottom: 6, paddingHorizontal: 4, borderRadius: radius.ctl, borderWidth: 1, borderColor: colors.fresta, backgroundColor: '#1b212e', alignItems: 'center', justifyContent: 'center' },
-  padOn: { backgroundColor: '#32240e', borderColor: colors.ledBorda, opacity: 1 },
+  pad: { flexGrow: 1, minHeight: 64, paddingTop: 12, paddingBottom: 6, paddingHorizontal: 4, borderRadius: radius.ctl, borderWidth: 1, borderColor: colors.fresta, backgroundColor: colors.chassiMedio, alignItems: 'center', justifyContent: 'center' },
+  padOn: { backgroundColor: colors.ledFundoOpaco, borderColor: colors.ledBorda, opacity: 1 },
   padEmpty: { opacity: 0.4 },
   padLed: { position: 'absolute', top: 6, width: 14, height: 3, borderRadius: 2, backgroundColor: colors.frestaForte },
   padLedOn: { backgroundColor: colors.led },
   padNum: { color: colors.grafite, fontFamily: fonts.tituloForte, fontSize: 23, lineHeight: 26 },
   padNumOn: { color: colors.led },
   padParts: { color: colors.grafite, fontFamily: fonts.texto, fontSize: 13 },
-  padPartsOn: { color: '#d9a45a' },
+  padPartsOn: { color: '#ff9c94' },
   pill: { minHeight: 40, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: colors.frestaForte, backgroundColor: colors.chassi, flexDirection: 'row', alignItems: 'center', gap: 8 },
   pillDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.grafiteEscuro },
   pillText: { color: colors.papel, fontFamily: fonts.textoForte, fontSize: 15 },

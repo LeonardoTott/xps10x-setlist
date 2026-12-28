@@ -69,7 +69,7 @@ export function SongPicker(props: { songs: Song[]; onPick: (song: Song) => void;
 }
 
 const s = StyleSheet.create({
-  layer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, backgroundColor: 'rgba(5, 7, 12, 0.72)' },
+  layer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, backgroundColor: 'rgba(0, 0, 0, 0.75)' },
   panel: { width: '100%', maxWidth: 560, maxHeight: 720, flexShrink: 1, gap: 14, padding: 20, borderRadius: 24, borderWidth: 1, borderColor: colors.frestaForte, backgroundColor: colors.chassi },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   title: { color: colors.papel, fontFamily: fonts.tituloForte, fontSize: 30 },

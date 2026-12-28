@@ -109,7 +109,7 @@ const s = StyleSheet.create({
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   channels: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   channel: { width: 48, height: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.fresta, backgroundColor: colors.chassiFundo, alignItems: 'center', justifyContent: 'center' },
-  channelOn: { backgroundColor: '#32240e', borderColor: colors.ledBorda },
+  channelOn: { backgroundColor: colors.ledFundoOpaco, borderColor: colors.ledBorda },
   channelText: { color: colors.grafite, fontFamily: fonts.tituloForte, fontSize: 20 },
   channelTextOn: { color: colors.led },
 })

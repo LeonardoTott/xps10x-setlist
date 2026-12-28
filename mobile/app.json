@@ -11,7 +11,7 @@
       "versionCode": 1,
       "permissions": [],
       "adaptiveIcon": {
-        "backgroundColor": "#16141f",
+        "backgroundColor": "#0a0a0b",
         "foregroundImage": "./assets/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
@@ -38,7 +38,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#16141f",
+          "backgroundColor": "#0a0a0b",
           "image": "./assets/android-icon-foreground.png",
           "imageWidth": 240
         }
@@ -49,6 +49,6 @@
     "platforms": [
       "android"
     ],
-    "backgroundColor": "#0f131c"
+    "backgroundColor": "#0a0a0b"
   }
 }
