@@ -101,7 +101,7 @@ Partes
 |---|---|
 | Acompanhando | Barra andando com o progresso na parte |
 | Perdido | "Use o pedal" |
-| Automático desligado | "Automático desligado" |
+| Automático desligado | Nada além do botão desligado *(o texto saiu em 2026-12-28, a pedido do usuário, para economizar espaço)* |
 | Parte sem gravação, com "troca sozinha" desligada, ou última parte | Nenhuma barra |
 
 **Como acompanha**

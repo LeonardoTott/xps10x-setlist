@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { emptyData, upsertSetlist, upsertSong, type AppData, type Song } from '../../src/data/model'
 import { patchPassage, withRecording } from '../../src/data/path'
-import { applyGroupMessages } from '../../src/midi/protocol'
+import { applyGroupMessages, sceneSelectMessages } from '../../src/midi/protocol'
 import type { PedalAction } from '../../src/pedal/pedal'
 import { loadResume } from '../../src/show/resume'
 import { getData, initStore } from '../../src/state/store'
@@ -170,6 +170,7 @@ describe('troca automática', () => {
   test('começa ligada, mostra o andamento e troca no fim da parte', async () => {
     await show('s', link)
     expect(toggle()).toBeChecked()
+    expect(screen.getByTestId('auto-status')).toBeOnTheScreen()
     expect(bar()).toBeOnTheScreen()
     await hit(60, 62)
     expect(bar()).toHaveAccessibilityValue({ now: 65 })
@@ -196,7 +197,8 @@ describe('troca automática', () => {
     const first = await show('s', link)
     await fireEvent.press(toggle())
     expect(toggle()).not.toBeChecked()
-    expect(screen.getByText('Automático desligado')).toBeOnTheScreen()
+    expect(screen.queryByText('Automático desligado')).toBeNull()
+    expect(screen.queryByTestId('auto-status')).toBeNull() // não ocupa espaço
     expect(getData().settings.autoSwitch).toBe(false)
     await hit(60, 62, 64)
     expect(button(/^Intro/)).toBeSelected()
@@ -205,6 +207,28 @@ describe('troca automática', () => {
     await first.unmount()
     await show('s', link)
     expect(toggle()).not.toBeChecked()
+  })
+
+  test('Recomeçar no meio do primeiro trecho zera o andamento e não mexe no Automático', async () => {
+    await show('s', link)
+    await hit(60, 62)
+    expect(bar()).toHaveAccessibilityValue({ now: 65 })
+    await press('Recomeçar música')
+    expect(bar()).toHaveAccessibilityValue({ now: 0 })
+    expect(toggle()).toBeChecked()
+    await hit(60, 62)
+    expect(button(/^Intro/)).toBeSelected()
+    await hit(64)
+    expect(button(/^Verso/)).toBeSelected()
+  })
+
+  test('Recomeçar continua na mesma música', async () => {
+    await show('s', link)
+    await press(/^Próxima música/)
+    await press(/^Refrão/)
+    await press('Recomeçar música')
+    expect(song()).toBe('Fogo e Paixão')
+    expect(button(/^Intro/)).toBeSelected()
   })
 
   test('ligar e desligar não reenvia nada ao teclado', async () => {
@@ -251,6 +275,24 @@ describe('música com o caminho gravado', () => {
     await first.unmount()
     await show()
     expect(screen.getByText('Agora: Intro (3 de 3)')).toBeOnTheScreen()
+  })
+
+  test('Recomeçar volta ao primeiro trecho, como ao trocar de música, sem mudar a gravação', async () => {
+    const link = new FakeLink()
+    await show('s', link)
+    const before = getData().songs[0].path
+    await act(async () => play(link, [60]))
+    await act(async () => play(link, [60]))
+    expect(screen.getByText('Agora: Intro (3 de 3)')).toBeOnTheScreen()
+    await settle()
+    link.sent = []
+    await press('Recomeçar música')
+    await settle()
+    expect(screen.getByText('Agora: Intro (1 de 3)')).toBeOnTheScreen()
+    expect(link.sent).toEqual([...sceneSelectMessages(0, 1), ...applyGroupMessages(1)])
+    expect(getData().songs[0].path).toEqual(before)
+    await act(async () => play(link, [60]))
+    expect(button(/^Verso/)).toBeSelected()
   })
 
   test('música sem caminho não mostra essa linha', async () => {

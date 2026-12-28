@@ -124,6 +124,7 @@ Agora: Piano (3 de 7)   →   Depois: Solo
 - **Toque em um timbre:** vai para a próxima vez que ele aparece no caminho; se não aparece mais adiante, para a vez anterior mais próxima. O app continua acompanhando dali.
 - **Toque em um timbre fora do caminho:** o som muda e o app não acompanha. "Próxima" segue para o trecho depois daquele em que se estava, e "anterior" volta a ele. Tocar de novo no timbre daquele trecho também volta a ele.
 - Tocar no timbre que já está ativo não faz nada, como hoje.
+- **Recomeçar**, ao lado do Automático, volta ao primeiro trecho da música atual e reenvia a cena, como ao trocar de música. Não pergunta antes e não muda a gravação. *(Pedido pelo usuário em 2026-12-28, depois do teste no teclado.)*
 - Os botões de timbre continuam os mesmos, sem repetição. A linha "Agora / Depois" mostra o ponto da música.
 - A proteção contra troca dupla, o "Use o pedal" quando o app se perde e a reconexão do cabo continuam iguais.
 - Reabrir o app no meio do show volta ao mesmo **trecho**.

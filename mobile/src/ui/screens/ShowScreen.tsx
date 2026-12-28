@@ -16,7 +16,7 @@ import { isOffPath, positionAt, type ShowPosition } from '../../show/showState'
 import { updateData, useAppData, useXps } from '../../state/store'
 import { Button, Empty, Page, PageHead, Screen, StatusPill, Toggle } from '../components'
 import { askConfirm, useConfirmOpen } from '../confirm'
-import { IconBack, IconChevron, IconExit } from '../icons'
+import { IconBack, IconChevron, IconExit, IconRestart } from '../icons'
 import { colors, fonts, radius, useIsNarrow } from '../theme'
 
 /** Porta de entrada do show: sem acesso ao MIDI do aparelho não há o que controlar. */
@@ -108,7 +108,11 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
       <View style={[s.main, narrow && s.mainNarrow]}>
         <View style={s.bar}>
           <StatusPill connected={view.status === 'connected'} label={view.status !== 'connected' ? 'Sem teclado' : narrow ? 'Conectado' : 'Teclado conectado'} />
-          <Toggle label="Automático" on={view.auto.state !== 'off'} onChange={setAuto} />
+          <View style={s.autoControls}>
+            <Toggle label={narrow ? 'Auto' : 'Automático'} name="Automático" on={view.auto.state !== 'off'} onChange={setAuto} />
+            {/* tocar na música atual já faz isto: volta ao primeiro trecho e reenvia a cena */}
+            <Button label="Recomeçar" name="Recomeçar música" icon={IconRestart} iconOnly={narrow} onPress={() => ctrl.current?.tapSong(songIndex)} />
+          </View>
           <Button label="Sair do show" icon={IconExit} tone="quiet" iconOnly={narrow}
             onPress={() => { void leave(() => { allowLeave(); router.back() }) }} />
         </View>
@@ -176,12 +180,12 @@ function PathStatus({ song, position }: { song: Song; position: ShowPosition }) 
   )
 }
 
-/** Andamento da troca automática. Ocupa sempre a mesma altura, para as partes não pularem de lugar. */
+/** Andamento da troca automática. Ligada, ocupa sempre a mesma altura, para as partes não pularem de lugar; desligada, não ocupa espaço. */
 function AutoStatus({ auto }: { auto: AutoView }) {
+  if (auto.state === 'off') return null
   const percent = Math.round(auto.progress * 100)
   return (
-    <View style={s.auto}>
-      {auto.state === 'off' && <Text style={s.autoText}>Automático desligado</Text>}
+    <View testID="auto-status" style={s.auto}>
       {auto.state === 'lost' && <Text accessibilityLiveRegion="polite" style={[s.autoText, s.autoLost]}>Use o pedal</Text>}
       {auto.state === 'following' && (
         <View accessible accessibilityRole="progressbar" accessibilityLabel="Acompanhando"
@@ -250,6 +254,7 @@ const s = StyleSheet.create({
   main: { flex: 1, gap: 20, paddingTop: 16, paddingHorizontal: 28, paddingBottom: 24 },
   mainNarrow: { gap: 14, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 16 },
   bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  autoControls: { flexDirection: 'row', alignItems: 'center', columnGap: 16 },
   alert: { paddingVertical: 16, paddingHorizontal: 20, borderRadius: radius.ctl, overflow: 'hidden', backgroundColor: colors.alerta, color: colors.alertaTinta, fontFamily: fonts.textoForte, fontSize: 22 },
   head: { flexDirection: 'row', alignItems: 'flex-end', gap: 20 },
   title: { flex: 1, color: colors.papel, fontFamily: fonts.tituloForte, fontSize: 72, lineHeight: 87 },
