@@ -38,3 +38,7 @@ C:\Android\sdk\platform-tools\adb.exe install -r android\app\build\outputs\apk\r
 - `src/show`: regras do show e retomada da posição
 - `src/data`, `src/state`: dados salvos no aparelho e backup
 - `src/ui`, `src/app`: telas e rotas
+
+## Versão antiga (PWA)
+
+O app web foi retirado do projeto depois que este foi aprovado no teclado. O código dele está no histórico do git, no commit `9b3686a`. O backup exportado por ele é aceito em Ajustes → Importar backup.
