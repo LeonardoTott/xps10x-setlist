@@ -1,6 +1,6 @@
 import {
   emptyData, upsertSong, deleteSong, upsertSetlist, deleteSetlist,
-  resolveSetlist, validateAppData, type AppData, type Song,
+  resolveSetlist, validateAppData, applyTakes, type AppData, type Song,
 } from '../../src/data/model'
 import { exportBackup, importBackup } from '../../src/data/storage'
 
@@ -76,4 +76,31 @@ test('backup: ida e volta', () => {
 test('backup inválido lança erro', () => {
   expect(() => importBackup('{lixo')).toThrow()
   expect(() => importBackup('{"version":1}')).toThrow()
+})
+
+test('gravação e escolha do automático passam pelo backup', () => {
+  const d = sample()
+  d.songs[0].parts[0] = { ...d.songs[0].parts[0], take: [[60, 64], [67]], autoSwitch: true }
+  d.settings.autoSwitch = false
+  expect(importBackup(exportBackup(d))).toEqual(d)
+})
+test.each([
+  ['nota 128', (p: any) => { p.take = [[128]] }],
+  ['ataque vazio', (p: any) => { p.take = [[]] }],
+  ['gravação que não é lista', (p: any) => { p.take = 'x' }],
+  ['autoSwitch texto', (p: any) => { p.autoSwitch = 'sim' }],
+])('validateAppData rejeita parte com %s', (_, mutate) => {
+  const d: any = JSON.parse(JSON.stringify(sample()))
+  mutate(d.songs[0].parts[0])
+  expect(() => validateAppData(d)).toThrow('Backup inválido')
+})
+test('settings.autoSwitch precisa ser booleano', () => {
+  const d: any = sample(); d.settings.autoSwitch = 1
+  expect(() => validateAppData(d)).toThrow('Backup inválido')
+})
+test('applyTakes grava, liga a troca e não mexe nas outras partes', () => {
+  const s = song('r', [['Intro', 1], ['Verso', 2]])
+  const r = applyTakes(s, new Map([['r-p0', [[60]]]]))
+  expect(r.parts[0]).toEqual({ ...s.parts[0], take: [[60]], autoSwitch: true })
+  expect(r.parts[1]).toEqual(s.parts[1])
 })

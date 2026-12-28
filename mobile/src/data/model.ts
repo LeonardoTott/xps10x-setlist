@@ -1,7 +1,15 @@
 import { randomUUID } from 'expo-crypto'
 import { DEFAULT_PEDAL } from '../pedal/pedal'
 
-export interface Part { id: string; name: string; group: number }
+export interface Part {
+  id: string
+  name: string
+  group: number
+  /** Notas gravadas da parte: um item por ataque (acorde ou nota), na ordem tocada. */
+  take?: number[][]
+  /** Troca sozinha para a próxima parte no fim da gravação. */
+  autoSwitch?: boolean
+}
 export interface Song {
   id: string
   title: string
@@ -12,7 +20,13 @@ export interface Song {
   groupMasks?: number[]
 }
 export interface Setlist { id: string; name: string; songIds: string[] }
-export interface Settings { sceneChannel: number; holdMs: number; repeatGapMs: number }
+export interface Settings {
+  sceneChannel: number
+  holdMs: number
+  repeatGapMs: number
+  /** Última escolha do botão Automático no show; ausente = ligado. */
+  autoSwitch?: boolean
+}
 export interface AppData { version: 1; songs: Song[]; setlists: Setlist[]; settings: Settings }
 
 export function emptyData(): AppData {
@@ -29,6 +43,17 @@ function upsert<T extends { id: string }>(list: T[], item: T): T[] {
 
 export function upsertSong(d: AppData, s: Song): AppData {
   return { ...d, songs: upsert(d.songs, s) }
+}
+
+/** Guarda as gravações nas partes (pelo id) e liga a troca automática delas. */
+export function applyTakes(song: Song, takes: ReadonlyMap<string, number[][]>): Song {
+  return {
+    ...song,
+    parts: song.parts.map(p => {
+      const take = takes.get(p.id)
+      return take ? { ...p, take, autoSwitch: true } : p
+    }),
+  }
 }
 
 export function deleteSong(d: AppData, id: string): AppData {
@@ -61,6 +86,8 @@ function fail(msg: string): never {
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 const isInt = (x: unknown, min: number, max: number) => Number.isInteger(x) && (x as number) >= min && (x as number) <= max
 const isStr = (x: unknown) => typeof x === 'string'
+const isOptBool = (x: unknown) => x === undefined || typeof x === 'boolean'
+const isTake = (x: unknown) => Array.isArray(x) && x.every(a => Array.isArray(a) && a.length > 0 && a.every(n => isInt(n, 0, 127)))
 
 export function validateAppData(x: unknown): AppData {
   if (!isObj(x)) fail('não é um objeto')
@@ -69,6 +96,7 @@ export function validateAppData(x: unknown): AppData {
   const st = x.settings
   if (!isInt(st.sceneChannel, 0, 15)) fail('canal de controle deve ser 1–16')
   if (!isInt(st.holdMs, 0, 10000) || !isInt(st.repeatGapMs, 0, 10000)) fail('tempos do pedal inválidos')
+  if (!isOptBool(st.autoSwitch)) fail('escolha da troca automática inválida')
   for (const s of x.songs as unknown[]) {
     if (!isObj(s) || !isStr(s.id) || !isStr(s.title)) fail('música sem id ou título')
     if (s.artist !== undefined && !isStr(s.artist)) fail(`artista inválido em "${s.title}"`)
@@ -76,6 +104,7 @@ export function validateAppData(x: unknown): AppData {
     if (!Array.isArray(s.parts)) fail(`partes ausentes em "${s.title}"`)
     for (const p of s.parts as unknown[]) {
       if (!isObj(p) || !isStr(p.id) || !isStr(p.name) || !isInt(p.group, 1, 8)) fail(`parte inválida em "${s.title}"`)
+      if ((p.take !== undefined && !isTake(p.take)) || !isOptBool(p.autoSwitch)) fail(`gravação inválida em "${s.title}"`)
     }
     if (s.groupMasks !== undefined && (!Array.isArray(s.groupMasks) || s.groupMasks.length !== 8 || !s.groupMasks.every(m => isInt(m, 0, 255)))) {
       fail(`groups lidos inválidos em "${s.title}"`)
