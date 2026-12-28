@@ -1,20 +1,21 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { router, usePreventRemove } from 'expo-router'
 import { deleteSong, newId, upsertSong, type Part, type Song } from '../../data/model'
 import { applyGroupMessages, partsInMask, sceneSelectMessages } from '../../midi/protocol'
 import { updateData, useAppData, useXps } from '../../state/store'
-import { Actions, Button, Empty, Field, GroupPads, H2, Input, Notice, Page, PageHead, Panel, Screen } from '../components'
+import { Actions, Button, Empty, Field, GroupPads, H2, Input, Notice, Page, PageHead, Panel, Screen, Toggle } from '../components'
 import { askConfirm } from '../confirm'
-import { IconClose, IconDown, IconPlus, IconSpeaker, IconTrash, IconUp } from '../icons'
+import { IconClose, IconDown, IconMusic, IconPlus, IconSpeaker, IconTrash, IconUp } from '../icons'
 import { colors, fonts, radius, useIsNarrow } from '../theme'
 
 const SCENE_SETTLE_MS = 150
 const MSG_SCENE = 'Cena deve ser entre 1 e 256'
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** O que o usuário digitou; os groups lidos do teclado não contam como alteração. */
-const typed = (s: Song, sceneText: string) => JSON.stringify([s.title, s.artist ?? '', sceneText, s.parts])
+/** O que o usuário mudou nesta tela; os groups lidos do teclado e as gravações, já salvas, não contam. */
+const typed = (s: Song, sceneText: string) =>
+  JSON.stringify([s.title, s.artist ?? '', sceneText, s.parts.map(p => [p.id, p.name, p.group, p.autoSwitch === true])])
 
 export function SongEditScreen(props: { id: string }) {
   const [data] = useAppData()
@@ -31,7 +32,19 @@ export function SongEditScreen(props: { id: string }) {
   const loading = useRef(false)
   const testing = useRef(false)
 
-  const dirty = typed(draft, sceneText) !== initial
+  // a gravação das trocas é salva por outra tela, com esta aberta por baixo
+  useEffect(() => {
+    if (!existing) return
+    setDraft(d => ({
+      ...d,
+      parts: d.parts.map(p => {
+        const saved = existing.parts.find(x => x.id === p.id)
+        return saved && saved.take !== p.take ? { ...p, take: saved.take, autoSwitch: saved.autoSwitch } : p
+      }),
+    }))
+  }, [existing])
+
+  const dirty = typed(draft, sceneText) !== (existing ? typed(existing, String(existing.scene)) : initial)
   const allowLeave = usePreventRemove(dirty && !closing, ({ repeat }) => {
     void askConfirm({ title: 'Sair sem salvar?', message: 'O que você mudou nesta música será perdido.', confirmLabel: 'Sair sem salvar', tone: 'danger', icon: 'exit' })
       .then(ok => { if (ok) { setClosing(true); repeat() } })
@@ -125,6 +138,15 @@ export function SongEditScreen(props: { id: string }) {
     try { await loadScene() } catch (e) { setError(messageOf(e)) } finally { loading.current = false }
   }
 
+  /** Abre a gravação das trocas; com `part`, só a daquela parte. */
+  function record(part?: number) {
+    setInfo(null)
+    if (dirty) { setError('Salve a música antes de gravar.'); return }
+    if (xps.status !== 'connected') { setError('Conecte o teclado primeiro.'); return }
+    setError(null)
+    router.push(part === undefined ? `/record/${draft.id}` : `/record/${draft.id}?part=${part}`)
+  }
+
   async function testPart(p: Part) {
     if (testing.current) return
     testing.current = true
@@ -170,9 +192,24 @@ export function SongEditScreen(props: { id: string }) {
                 <Button label={`Remover parte ${i + 1}`} iconOnly icon={IconClose} tone="quiet" onPress={() => updateParts(parts => parts.filter(x => x.id !== p.id))} />
               </View>
               <GroupPads label={`Parte ${i + 1}`} value={p.group} masks={draft.groupMasks} onChange={group => updatePart(i, { group })} />
+              {existing && i < draft.parts.length - 1 && (
+                <View style={s.take}>
+                  <Text style={[s.takeText, p.take && s.takeOn]}>{p.take ? 'Gravada' : 'Sem gravação'}</Text>
+                  {p.take && (
+                    <>
+                      <Toggle label="Troca sozinha" name={`Troca sozinha na parte ${i + 1}`} on={p.autoSwitch === true}
+                        onChange={autoSwitch => updatePart(i, { autoSwitch })} />
+                      <Button label="Regravar" name={`Regravar parte ${i + 1}`} tone="quiet" small onPress={() => record(i)} />
+                    </>
+                  )}
+                </View>
+              )}
             </View>
           ))}
-          <Button label="Adicionar parte" icon={IconPlus} onPress={addPart} style={s.addPart} />
+          <View style={s.partActions}>
+            <Button label="Adicionar parte" icon={IconPlus} onPress={addPart} />
+            {existing && draft.parts.length >= 2 && <Button label="Gravar trocas" icon={IconMusic} onPress={() => record()} />}
+          </View>
         </View>
 
         {info && <Notice text={info} />}
@@ -199,6 +236,9 @@ const s = StyleSheet.create({
   partNum: { width: 28, textAlign: 'center', color: colors.grafite, fontFamily: fonts.titulo, fontSize: 19 },
   partName: { flex: 1, fontFamily: fonts.titulo, fontSize: 23, paddingHorizontal: 12, borderColor: colors.fresta },
   partNameNarrow: { flex: 0, width: '100%' },
-  addPart: { alignSelf: 'flex-start' },
+  partActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  take: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 16, minHeight: 48 },
+  takeText: { color: colors.grafite, fontFamily: fonts.texto, fontSize: 16 },
+  takeOn: { color: colors.ok },
   delete: { marginLeft: 'auto' },
 })

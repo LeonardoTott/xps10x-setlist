@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
-import { emptyData } from '../../src/data/model'
+import { applyTakes, emptyData, upsertSong } from '../../src/data/model'
 import { applyGroupMessages, sceneSelectMessages } from '../../src/midi/protocol'
-import { connect, getData, initStore, resetStoreForTests } from '../../src/state/store'
+import { connect, getData, initStore, resetStoreForTests, updateData } from '../../src/state/store'
 import { ConfirmHost } from '../../src/ui/confirm'
 import { SongEditScreen } from '../../src/ui/screens/SongEditScreen'
 import { FakeLink } from '../helpers/fakeLink'
@@ -115,4 +115,80 @@ test('apagar pede confirmação e tira a música das setlists', async () => {
   expect(getData().songs).toHaveLength(0)
   expect(getData().setlists[0].songIds).toEqual([])
   expect(nav.back).toHaveBeenCalledTimes(1)
+})
+
+describe('trocas gravadas', () => {
+  async function open({ parts = 2, take, connected = true }: { parts?: number; take?: number[][]; connected?: boolean } = {}) {
+    const d = emptyData()
+    d.songs = [{ id: 'a', title: 'A', scene: 1, parts: Array.from({ length: parts }, (_, i) => ({ id: `p${i}`, name: `Parte ${i}`, group: i + 1 })) }]
+    if (take) d.songs[0] = applyTakes(d.songs[0], new Map([['p0', take]]))
+    await initStore(d)
+    if (connected) {
+      mockLink.current = Object.assign(new FakeLink(), { error: null, retry: async () => {} })
+      await connect()
+    }
+    await show('a')
+  }
+  const toggle = () => screen.getByRole('switch', { name: 'Troca sozinha na parte 1' })
+
+  test('Gravar trocas abre a gravação', async () => {
+    await open()
+    await press('Gravar trocas')
+    expect(nav.push).toHaveBeenCalledWith('/record/a')
+  })
+
+  test('regravar abre a gravação só daquela parte', async () => {
+    await open({ take: [[60]] })
+    await press('Regravar parte 1')
+    expect(nav.push).toHaveBeenCalledWith('/record/a?part=0')
+  })
+
+  test('com mudanças pendentes pede para salvar antes', async () => {
+    await open()
+    await type('Nome da música', 'B')
+    await press('Gravar trocas')
+    expect(screen.getByText('Salve a música antes de gravar.')).toBeOnTheScreen()
+    expect(nav.push).not.toHaveBeenCalled()
+  })
+
+  test('sem teclado não abre a gravação', async () => {
+    await open({ connected: false })
+    await press('Gravar trocas')
+    expect(screen.getByText('Conecte o teclado primeiro.')).toBeOnTheScreen()
+    expect(nav.push).not.toHaveBeenCalled()
+  })
+
+  test('não aparece em música nova nem com uma parte só', async () => {
+    const first = await show()
+    expect(screen.queryByRole('button', { name: 'Gravar trocas' })).toBeNull()
+    await first.unmount()
+    await open({ parts: 1 })
+    expect(screen.queryByRole('button', { name: 'Gravar trocas' })).toBeNull()
+  })
+
+  test('mostra o que está gravado; a última parte não tem gravação', async () => {
+    await open({ parts: 3, take: [[60]] })
+    expect(screen.getAllByText('Gravada')).toHaveLength(1)
+    expect(screen.getAllByText('Sem gravação')).toHaveLength(1)
+    expect(toggle()).toBeChecked()
+  })
+
+  test('gravação feita com a tela aberta sobrevive ao Salvar', async () => {
+    await open()
+    await act(async () => { await updateData(d => upsertSong(d, applyTakes(d.songs[0], new Map([['p0', [[60]]]])))) })
+    expect(nav.pressBack()).toHaveBeenCalled() // gravar não conta como mudança pendente
+    await type('Nome da música', 'Outro nome')
+    await press('Salvar')
+    await act(async () => {})
+    expect(getData().songs[0]).toMatchObject({ title: 'Outro nome', parts: [{ take: [[60]], autoSwitch: true }, {}] })
+  })
+
+  test('desligar a troca de uma parte mantém a gravação', async () => {
+    await open({ take: [[60]] })
+    await fireEvent.press(toggle())
+    expect(toggle()).not.toBeChecked()
+    await press('Salvar')
+    await act(async () => {})
+    expect(getData().songs[0].parts[0]).toMatchObject({ take: [[60]], autoSwitch: false })
+  })
 })

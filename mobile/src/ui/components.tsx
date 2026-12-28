@@ -247,6 +247,17 @@ export function GroupPads(props: { label: string; value: number; masks?: number[
   )
 }
 
+/** Chave liga/desliga com o texto ao lado. */
+export function Toggle(props: { label: string; name?: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <Pressable accessibilityRole="switch" accessibilityLabel={props.name ?? props.label} accessibilityState={{ checked: props.on }}
+      onPress={() => { props.onChange(!props.on) }} style={({ pressed }) => [s.toggle, pressed && s.pressed]}>
+      <View style={[s.track, props.on && s.trackOn]}><View style={[s.knob, props.on && s.knobOn]} /></View>
+      <Text style={[s.toggleText, props.on && s.toggleTextOn]}>{props.label}</Text>
+    </Pressable>
+  )
+}
+
 export function StatusPill(props: { connected: boolean; label: string }) {
   const color = props.connected ? colors.ok : colors.alerta
   return (
@@ -283,6 +294,13 @@ const s = StyleSheet.create({
   btnTextSmall: { fontSize: 15 },
   disabled: { opacity: 0.35 },
   pressed: { opacity: 0.75 },
+  toggle: { minHeight: 48, minWidth: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  track: { width: 46, height: 26, padding: 3, borderRadius: 13, borderWidth: 1, borderColor: colors.frestaForte, backgroundColor: colors.chassiFundo },
+  trackOn: { borderColor: colors.ledBorda, backgroundColor: '#392a0d' },
+  knob: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.grafiteEscuro },
+  knobOn: { alignSelf: 'flex-end', backgroundColor: colors.led },
+  toggleText: { color: colors.grafite, fontFamily: fonts.textoForte, fontSize: 16 },
+  toggleTextOn: { color: colors.papel },
   input: { minHeight: 50, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.frestaForte, borderRadius: radius.ctl, backgroundColor: colors.chassiFundo, color: colors.papel, fontFamily: fonts.texto, fontSize: 17 },
   inputFocused: { borderColor: colors.led },
   field: { gap: 8 },
