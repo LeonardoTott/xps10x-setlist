@@ -24,11 +24,8 @@ function similarity(played: number[], recorded: number[]): number {
   return 1.5 * ((2 * common) / (played.length + recorded.length)) - 0.5
 }
 
-/**
- * `seed`: ataques tocados logo antes de a parte começar, para o caso de a troca ter saído atrasada.
- * `take` tem ao menos um ataque.
- */
-export function createFollower(take: number[][], seed: number[][] = []): Follower {
+/** `take` tem ao menos um ataque. */
+export function createFollower(take: number[][]): Follower {
   const n = take.length
   const window = Math.min(WINDOW, n)
   /** scores[j]: quão bem o que foi tocado combina com os j primeiros ataques da gravação. */
@@ -51,9 +48,6 @@ export function createFollower(take: number[][], seed: number[][] = []): Followe
   }
 
   const mean = () => (gains.length ? gains.reduce((a, b) => a + b, 0) / gains.length : 1)
-
-  seed.forEach(hit)
-  if (pos === 0) gains = [] // eram só notas da parte anterior
 
   return {
     hit,

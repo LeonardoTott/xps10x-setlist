@@ -55,6 +55,7 @@ function Recording({ song, only }: { song: Song; only?: number }) {
       const to = view.position.partIndex
       if (to === shown) return
       tracker.flush() // o que já foi tocado pertence à parte que está terminando
+      tracker.reset() // a troca pode mudar o canal do "soltar" das teclas apertadas
       recorder.goTo(to)
       shown = to
       setPartIndex(to)
@@ -62,7 +63,7 @@ function Recording({ song, only }: { song: Song; only?: number }) {
     }, () => {})
     ctrl.current = c
     const offs = [
-      link.onMessage(d => tracker.receive(parseNotes(d), Date.now())),
+      link.onMessage((d, time) => tracker.receive(parseNotes(d), time)),
       link.onStatus(s => { if (s === 'disconnected') tracker.reset() }),
     ]
     void c.startAt({ songIndex: 0, partIndex: start })

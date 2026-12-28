@@ -80,10 +80,18 @@ test('pedal por hábito logo depois da troca não pula uma parte', async () => {
   expect(part()).toBe(2)
 })
 
-test('pedal depois de 1 segundo avança normalmente', async () => {
+test('pé que desceu dentro de 1 segundo é ignorado, mesmo que a pisada só chegue depois', async () => {
   const { c, clock, notes, part } = await setup()
   notes(60, 62, 64)
-  clock.t += 1100
+  clock.t += 1250 // o pedal só avisa cerca de 0,3 s depois de o pé descer
+  c.dispatch('nextPart')
+  expect(part()).toBe(1)
+})
+
+test('pedal bem depois da troca avança normalmente', async () => {
+  const { c, clock, notes, part } = await setup()
+  notes(60, 62, 64)
+  clock.t += 1400
   c.dispatch('nextPart')
   expect(part()).toBe(2)
 })
@@ -140,22 +148,67 @@ test('parte sem gravação ou com "troca sozinha" desligada não troca', async (
   expect([b.part(), b.auto().state]).toEqual([0, 'none'])
 })
 
-test('pisada atrasada: conta as notas da parte nova tocadas antes dela', async () => {
-  const { c, clock, notes, part } = await setup()
+describe('pisada junto do fim da parte, com o mesmo riff nas duas partes', () => {
+  test('logo antes de soltar a última tecla: não pula a parte nova', async () => {
+    const { c, link, notes, part } = await setup()
+    notes(60, 62)
+    press(link, [64])
+    c.dispatch('nextPart')
+    release(link, [64])
+    expect(part()).toBe(1)
+    notes(60, 62)
+    expect(part()).toBe(1)
+    notes(64)
+    expect(part()).toBe(2)
+  })
+
+  test('as notas da parte anterior não adiantam a parte nova', async () => {
+    const a = song()
+    a.parts[0].autoSwitch = false
+    const { c, notes, part } = await setup([a])
+    notes(60, 62, 64)
+    c.dispatch('nextPart')
+    notes(60, 62)
+    expect(part()).toBe(1)
+    notes(64)
+    expect(part()).toBe(2)
+  })
+
+  test('acorde único igual, segurado durante a pisada: não pula a parte nova', async () => {
+    const { c, link, part } = await setup([song('a', { take: [[60, 64]], autoSwitch: true })])
+    press(link, [60, 64])
+    c.dispatch('nextPart')
+    release(link, [60, 64])
+    expect(part()).toBe(1)
+  })
+})
+
+test('pisada um pouco atrasada em parte longa: ainda troca no lugar certo', async () => {
+  const long = [60, 62, 64, 65, 67, 69, 71, 72]
+  const { c, notes, part } = await setup([song('a', { take: long.map(n => [n]), autoSwitch: true })])
   notes(60)
-  clock.t += 200
   c.dispatch('nextPart')
-  notes(62, 64)
+  notes(62, 64, 65, 67, 69, 71)
+  expect(part()).toBe(1)
+  notes(72)
   expect(part()).toBe(2)
 })
 
-test('notas de mais de 1 segundo antes da pisada não contam', async () => {
-  const { c, clock, notes, part } = await setup()
-  notes(60, 62)
-  clock.t += 1200
+test('tecla que ficou presa em uma troca não impede as seguintes', async () => {
+  const { c, link, notes, part } = await setup()
+  press(link, [48]) // o "soltar" desta tecla nunca chega
   c.dispatch('nextPart')
-  notes(64)
-  expect(part()).toBe(1)
+  notes(60, 62, 64)
+  expect(part()).toBe(2)
+})
+
+test('o acorde é medido pela hora do teclado, não pela hora em que o app o atendeu', async () => {
+  const { link, clock, auto } = await setup([song('a', { take: [[60, 64], [60, 64]], autoSwitch: true })])
+  link.receive([0x90, 60, 100], 1000)
+  clock.t += 90 // o app demorou para desenhar a tela
+  link.receive([0x90, 64, 100], 1010)
+  release(link, [60, 64])
+  expect(auto().progress).toBe(0.5)
 })
 
 test('cabo cai com a tecla apertada: depois de voltar, ainda troca', async () => {

@@ -7,7 +7,7 @@ export class FakeLink implements XpsLink {
   pendingReads: Array<(m: number[] | null) => void> = []
   autoMasks: number[] | null | undefined = [1, 2, 3, 8, 16, 32, 64, 128]
   private statusCbs: Array<(s: ConnStatus) => void> = []
-  private msgCbs: Array<(d: Uint8Array) => void> = []
+  private msgCbs: Array<(d: Uint8Array, time: number) => void> = []
 
   /** Se definido, a próxima chamada de send lança este erro. */
   failNextSend: Error | null = null
@@ -20,7 +20,8 @@ export class FakeLink implements XpsLink {
     return new Promise(r => this.pendingReads.push(r))
   }
   onStatus(cb: (s: ConnStatus) => void) { this.statusCbs.push(cb); return () => {} }
-  onMessage(cb: (d: Uint8Array) => void) { this.msgCbs.push(cb); return () => {} }
+  onMessage(cb: (d: Uint8Array, time: number) => void) { this.msgCbs.push(cb); return () => {} }
   setStatus(s: ConnStatus) { this.status = s; this.statusCbs.forEach(cb => cb(s)) }
-  receive(d: number[]) { this.msgCbs.forEach(cb => cb(new Uint8Array(d))) }
+  /** `time`: hora da mensagem no teclado, em ms. */
+  receive(d: number[], time = performance.now()) { this.msgCbs.forEach(cb => cb(new Uint8Array(d), time)) }
 }

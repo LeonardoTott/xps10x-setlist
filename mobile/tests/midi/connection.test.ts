@@ -8,7 +8,7 @@ const REPLY = 'F0 41 10 01 06 09 12 01 00 00 33 00 01 00 02 00 03 00 08 01 00 02
 
 class FakePort {
   sent: number[][] = []
-  onmidimessage: ((e: { data: Uint8Array }) => void) | null = null
+  onmidimessage: ((e: { data: Uint8Array; timeStamp?: number }) => void) | null = null
   state = 'connected'
   opens = 0
   /** O que open() devolve; padrão: abre na hora. */
@@ -179,4 +179,16 @@ test('mensagens recebidas chegam a onMessage', async () => {
   c.onMessage(d => got.push(Array.from(d)))
   f.inputs.get('i0')!.onmidimessage!({ data: new Uint8Array([0x90, 60, 100]) })
   expect(got).toEqual([[0x90, 60, 100]])
+})
+
+test('repassa a mensagem com a hora em que ela chegou ao aparelho', async () => {
+  const f = fakeAccess(['JUNO-D'])
+  const c = f.connect()
+  await c.ready
+  const got: Array<[number[], number]> = []
+  c.onMessage((d, time) => got.push([Array.from(d), time]))
+  f.inputs.get('i0')!.onmidimessage!({ data: new Uint8Array([0x90, 60, 100]), timeStamp: 1234.5 })
+  f.inputs.get('i0')!.onmidimessage!({ data: new Uint8Array([0x80, 60, 0]) }) // sem hora: usa a de agora
+  expect(got[0]).toEqual([[0x90, 60, 100], 1234.5])
+  expect(got[1][1]).toBeGreaterThan(0)
 })

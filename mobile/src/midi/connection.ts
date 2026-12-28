@@ -9,7 +9,8 @@ export interface XpsLink {
   send(msgs: number[][], gapMs?: number): Promise<void>
   readGroups(timeoutMs?: number): Promise<number[] | null>
   onStatus(cb: (s: ConnStatus) => void): () => void
-  onMessage(cb: (data: Uint8Array) => void): () => void
+  /** `time`: quando a mensagem chegou ao aparelho, em ms, sem o atraso do app para atendê-la. */
+  onMessage(cb: (data: Uint8Array, time: number) => void): () => void
 }
 
 const PORT_NAME = /JUNO-D|XPS/i
@@ -31,7 +32,7 @@ export class XpsConnection implements XpsLink {
   private target: Ports | null = null
   private opening: Promise<void> | null = null
   private statusCbs = new Set<(s: ConnStatus) => void>()
-  private msgCbs = new Set<(d: Uint8Array) => void>()
+  private msgCbs = new Set<(d: Uint8Array, time: number) => void>()
 
   constructor(private access: MIDIAccess) {
     access.onstatechange = () => { void this.pickPorts() }
@@ -77,7 +78,11 @@ export class XpsConnection implements XpsLink {
       return
     }
     if (this.target !== ports) return // o cabo saiu ou trocou de porta enquanto abria
-    ports.input.onmidimessage = e => { this.msgCbs.forEach(cb => cb(e.data)) }
+    ports.input.onmidimessage = e => {
+      // a biblioteca preenche timeStamp, mas o tipo Event do React Native não o declara
+      const time = (e as { timeStamp?: number }).timeStamp || performance.now()
+      this.msgCbs.forEach(cb => cb(e.data, time))
+    }
     this.setStatus('connected')
   }
 
@@ -120,7 +125,7 @@ export class XpsConnection implements XpsLink {
     return () => { this.statusCbs.delete(cb) }
   }
 
-  onMessage(cb: (d: Uint8Array) => void) {
+  onMessage(cb: (d: Uint8Array, time: number) => void) {
     this.msgCbs.add(cb)
     return () => { this.msgCbs.delete(cb) }
   }

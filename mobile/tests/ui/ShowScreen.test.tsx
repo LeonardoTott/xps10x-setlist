@@ -12,6 +12,8 @@ import { nav } from '../helpers/router'
 
 jest.mock('expo-router', () => require('../helpers/router').routerMock)
 jest.mock('expo-keep-awake', () => ({ useKeepAwake: jest.fn() }))
+const mockScreen = { narrow: false }
+jest.mock('../../src/ui/theme', () => ({ ...jest.requireActual('../../src/ui/theme'), useIsNarrow: () => mockScreen.narrow }))
 const mockPedal = { enabled: false, act: (_: PedalAction) => {} }
 jest.mock('../../src/pedal/usePedalKeys', () => ({
   usePedalKeys: (o: { enabled: boolean }, cb: (a: PedalAction) => void) => { mockPedal.enabled = o.enabled; mockPedal.act = cb },
@@ -36,6 +38,7 @@ const song = () => screen.getByTestId('show-title').props.children
 const settle = () => act(async () => { await new Promise(r => setTimeout(r, 200)) })
 
 beforeEach(async () => {
+  mockScreen.narrow = false
   nav.reset()
   await AsyncStorage.clear()
   await loadResume()
@@ -213,4 +216,15 @@ describe('troca automática', () => {
     await hit(60, 62, 64)
     expect(button(/^Verso/)).toBeSelected()
   })
+})
+
+test('no celular em pé, o estado do teclado encurta para caber junto do Automático e do Sair', async () => {
+  mockScreen.narrow = true
+  const link = new FakeLink()
+  await show('s', link)
+  expect(screen.getByText('Conectado')).toBeOnTheScreen()
+  expect(screen.queryByText('Teclado conectado')).toBeNull()
+  expect(button('Sair do show')).toBeOnTheScreen()
+  await act(async () => link.setStatus('disconnected'))
+  expect(screen.getByText('Sem teclado')).toBeOnTheScreen()
 })

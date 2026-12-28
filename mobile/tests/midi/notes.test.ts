@@ -31,12 +31,27 @@ test('notas separadas são ataques separados', () => {
   k.receive([on(60)], 0); k.receive([on(62)], 90); k.receive([off(60), off(62)], 200)
   expect(log).toEqual([[60], [62], 'soltou'])
 })
-test('mesma tecla em dois canais conta uma vez e só solta quando os dois soltam', () => {
+test('mesma tecla em dois canais conta uma vez', () => {
   const { log, k } = setup()
-  k.receive([on(60, 0), on(60, 1)], 0); k.receive([off(60, 0)], 100)
-  expect(log).toEqual([])
-  k.receive([off(60, 1)], 101)
+  k.receive([on(60, 0)], 0); k.receive([on(60, 1)], 2)
+  k.receive([off(60, 0)], 100); k.receive([off(60, 1)], 101)
   expect(log).toEqual([[60], 'soltou'])
+})
+test('soltar em outro canal, depois de o timbre mudar, também solta a tecla', () => {
+  const { log, k } = setup()
+  k.receive([on(60, 0)], 0); k.receive([off(60, 3)], 200)
+  expect(log).toEqual([[60], 'soltou'])
+})
+test('tecla que nunca avisou que soltou volta a contar quando é tocada de novo', () => {
+  const { log, k } = setup()
+  k.receive([on(60, 0)], 0)
+  k.receive([on(60, 1)], 500); k.receive([off(60, 1)], 600)
+  expect(log).toEqual([[60], [60], 'soltou'])
+})
+test('mesma tecla repetida depressa no mesmo canal são dois toques', () => {
+  const { log, k } = setup()
+  k.receive([on(60)], 0); k.receive([off(60)], 40); k.receive([on(60)], 80); k.receive([off(60)], 120)
+  expect(log).toEqual([[60], 'soltou', [60], 'soltou'])
 })
 test('reset esquece a tecla presa; soltar tecla desconhecida não avisa', () => {
   const { log, k } = setup()

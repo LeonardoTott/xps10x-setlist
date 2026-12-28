@@ -104,7 +104,7 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
 
       <View style={[s.main, narrow && s.mainNarrow]}>
         <View style={s.bar}>
-          <StatusPill connected={view.status === 'connected'} label={view.status === 'connected' ? 'Teclado conectado' : 'Sem teclado'} />
+          <StatusPill connected={view.status === 'connected'} label={view.status !== 'connected' ? 'Sem teclado' : narrow ? 'Conectado' : 'Teclado conectado'} />
           <Toggle label="Automático" on={view.auto.state !== 'off'} onChange={setAuto} />
           <Button label="Sair do show" icon={IconExit} tone="quiet" iconOnly={narrow}
             onPress={() => { void leave(() => { allowLeave(); router.back() }) }} />
@@ -231,7 +231,7 @@ const s = StyleSheet.create({
   itemTextOn: { color: colors.papel, fontFamily: fonts.textoForte },
   main: { flex: 1, gap: 20, paddingTop: 16, paddingHorizontal: 28, paddingBottom: 24 },
   mainNarrow: { gap: 14, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 16 },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  bar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   alert: { paddingVertical: 16, paddingHorizontal: 20, borderRadius: radius.ctl, overflow: 'hidden', backgroundColor: colors.alerta, color: '#1d0505', fontFamily: fonts.textoForte, fontSize: 22 },
   head: { flexDirection: 'row', alignItems: 'flex-end', gap: 20 },
   title: { flex: 1, color: colors.papel, fontFamily: fonts.tituloForte, fontSize: 72, lineHeight: 87 },

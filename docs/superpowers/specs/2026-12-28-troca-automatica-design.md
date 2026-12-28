@@ -120,10 +120,10 @@ O pedal de sustain não segura a troca: vale a tecla solta. Se o último ataque 
 
 **Pedal e toque**
 - Continuam funcionando a qualquer momento e mandam mais que o automático.
-- Depois de uma troca manual, o acompanhamento recomeça na nova parte e leva em conta as notas tocadas logo antes da pisada, para o caso de ela ter saído atrasada.
+- Depois de uma troca manual, o acompanhamento recomeça na nova parte, contando só o que for tocado a partir dali. *(Corrigido em 2026-12-28, depois da revisão: contar as notas de antes da pisada fazia o app trocar cedo ou pular uma parte quando duas partes seguidas usam o mesmo riff. Se a pisada sair atrasada, o app ainda se encontra; em partes muito curtas, pode esperar o pedal.)*
 - **Proteção contra troca dupla:** um "próxima parte" do pedal até 1 s depois de uma troca automática é ignorado, porque é a mesma troca feita por hábito. "Parte anterior", o toque na tela e a troca de música nunca são ignorados.
 
-**Queda do cabo:** o app esquece as teclas pressionadas. Ao reconectar, reenvia cena e parte como hoje e recomeça a acompanhar.
+**Queda do cabo:** o app esquece as teclas pressionadas. Ao reconectar, reenvia cena e parte como hoje e continua acompanhando de onde estava.
 
 **Limites conhecidos**
 - Se a banda repetir um trecho mais vezes do que na gravação, o app pode trocar cedo. Nesse caso, desligue o Automático.

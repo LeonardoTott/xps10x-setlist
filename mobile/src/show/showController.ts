@@ -20,10 +20,8 @@ export interface ShowControllerOptions {
 }
 
 const DEFAULTS: ShowControllerOptions = { sceneSettleMs: 150, auto: false, now: Date.now }
-/** Pisada logo depois da troca automática: é a mesma troca, feita por hábito. */
-const HABIT_MS = 1000
-/** Notas tocadas até este tempo antes de uma troca manual já podem ser da parte nova. */
-const LATE_MS = 1000
+/** Pé que desce até 1 s depois da troca automática: é a mesma troca, feita por hábito. O pedal avisa até uns 0,3 s depois. */
+const HABIT_MS = 1000 + 300
 const MSG_DISCONNECTED = 'Teclado desconectado'
 const MSG_NO_REPLY = 'O teclado não respondeu. Confira o cabo e se Rx Exclusive está ON.'
 const msgEmptyGroup = (g: number) => `O group ${g} desta cena está vazio.`
@@ -47,7 +45,7 @@ export class ShowController {
   private opts: ShowControllerOptions
   private auto: boolean
   private follower: Follower | null = null
-  private recent: Array<{ notes: number[]; t: number }> = []
+
   private switchedAt: number | null = null
   private shownAuto: AutoView = { state: 'none', progress: 0 }
   private keys = createKeyTracker({ onAttack: notes => this.handleAttack(notes), onAllUp: () => this.handleAllUp() })
@@ -64,7 +62,7 @@ export class ShowController {
     this.auto = this.opts.auto
     this.unsubscribe.push(
       link.onStatus(s => this.handleStatus(s)),
-      link.onMessage(d => { if (!this.disposed) this.keys.receive(parseNotes(d), this.opts.now()) }),
+      link.onMessage((d, time) => { if (!this.disposed) this.keys.receive(parseNotes(d), time) }),
     )
   }
 
@@ -78,7 +76,7 @@ export class ShowController {
     this.position = song && pos.partIndex >= 0 && pos.partIndex < Math.max(song.parts.length, 1) ? pos : { songIndex: 0, partIndex: 0 }
     this.loadedSong = null
     this.epoch++
-    this.follow([])
+    this.follow()
     this.emit()
     return this.schedule()
   }
@@ -127,26 +125,26 @@ export class ShowController {
     if (!force && sameSong && next.partIndex === this.position.partIndex) return
     this.position = next
     this.switchedAt = null
-    const since = this.opts.now() - LATE_MS
-    this.follow(sameSong && !force ? this.recent.filter(a => a.t >= since).map(a => a.notes) : [])
+    this.follow()
     this.emit()
     void this.schedule()
   }
 
   // ---- Troca automática ----
 
-  /** Começa a acompanhar a parte atual, se ela troca sozinha. */
-  private follow(seed: number[][]) {
+  /**
+   * Começa a acompanhar a parte atual, se ela troca sozinha. O que já foi tocado, inclusive o acorde ainda
+   * apertado, fica na parte anterior: com o mesmo riff nas duas partes, contá-lo aqui trocaria cedo demais.
+   */
+  private follow() {
+    this.keys.reset()
     const parts = this.songs[this.position.songIndex]?.parts ?? []
     const part = parts[this.position.partIndex]
     const eligible = part?.autoSwitch && part.take?.length && this.position.partIndex < parts.length - 1
-    this.follower = eligible ? createFollower(part.take!, seed) : null
-    this.recent = []
+    this.follower = eligible ? createFollower(part.take!) : null
   }
 
   private handleAttack(notes: number[]) {
-    const t = this.opts.now()
-    this.recent = [...this.recent.filter(a => a.t >= t - LATE_MS), { notes, t }]
     this.follower?.hit(notes)
     const auto = this.autoView()
     if (auto.state !== this.shownAuto.state || auto.progress !== this.shownAuto.progress) this.emit()
@@ -154,7 +152,6 @@ export class ShowController {
 
   private handleAllUp() {
     if (!this.auto || !this.follower?.atEnd || this.link.status !== 'connected') return
-    this.recent = [] // o que foi tocado até aqui é da parte que terminou
     this.moveTo(step(this.position, 'nextPart', this.songs))
     this.switchedAt = this.opts.now()
   }

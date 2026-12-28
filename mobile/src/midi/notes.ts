@@ -32,7 +32,7 @@ export interface KeyTracker {
   receive(events: NoteEvent[], t: number): void
   /** Encerra o ataque aberto. */
   flush(): void
-  /** Esquece as teclas apertadas e o ataque aberto, sem avisar (ex.: o cabo caiu). */
+  /** Esquece as teclas apertadas e o ataque aberto, sem avisar (ex.: o cabo caiu, a parte mudou). */
   reset(): void
 }
 
@@ -42,8 +42,11 @@ const NOTE_GAP_MS = 40
 const ATTACK_MS = 100
 
 export function createKeyTracker(cb: { onAttack(notes: number[]): void; onAllUp?(): void }): KeyTracker {
-  /** Tecla → canais em que está apertada (um group com vários timbres envia em vários canais). */
-  const held = new Map<number, Set<number>>()
+  /**
+   * Teclas apertadas. Um group com vários timbres envia a mesma tecla em vários canais, e trocar de group
+   * com ela apertada pode mudar o canal do "soltar": por isso o primeiro "soltar", em qualquer canal, vale.
+   */
+  const held = new Map<number, { channels: Set<number>; since: number }>()
   let attack: { notes: Set<number>; first: number; last: number } | null = null
 
   function flush() {
@@ -54,20 +57,18 @@ export function createKeyTracker(cb: { onAttack(notes: number[]): void; onAllUp?
   }
 
   function keyDown({ note, channel }: NoteEvent, t: number) {
-    const channels = held.get(note)
-    if (channels) { channels.add(channel); return }
-    held.set(note, new Set([channel]))
+    const key = held.get(note)
+    if (key && !key.channels.has(channel) && t - key.since <= ATTACK_MS) { key.channels.add(channel); return }
+    // já constava apertada: o "soltar" dela se perdeu, e este é um toque novo
+    held.set(note, { channels: new Set([channel]), since: t })
     if (attack && (t - attack.last > NOTE_GAP_MS || t - attack.first > ATTACK_MS)) flush()
     attack ??= { notes: new Set(), first: t, last: t }
     attack.notes.add(note)
     attack.last = t
   }
 
-  function keyUp({ note, channel }: NoteEvent) {
-    const channels = held.get(note)
-    if (!channels?.delete(channel) || channels.size > 0) return
-    held.delete(note)
-    if (held.size > 0) return
+  function keyUp({ note }: NoteEvent) {
+    if (!held.delete(note) || held.size > 0) return
     flush()
     cb.onAllUp?.()
   }

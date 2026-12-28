@@ -5,8 +5,8 @@ const SONG = [C, G, A, F, C, G, F, G, A, E, F, C, D, G, E, C]
 const RIFF = [[40], [43], [45], [47]]
 const times = (p: number[][], k: number) => Array.from({ length: k }, () => p).flat()
 /** Em quais ataques (a partir de 1) a troca estaria liberada. */
-function ends(take: number[][], live: number[][], seed?: number[][]) {
-  const f = createFollower(take, seed)
+function ends(take: number[][], live: number[][]) {
+  const f = createFollower(take)
   return live.flatMap((a, i) => { f.hit(a); return f.atEnd ? [i + 1] : [] })
 }
 
@@ -31,8 +31,8 @@ test.each<[string, number[][], number[][], number[]]>([
   ['parte de um acorde só', [C], [X, [61], C], [3]],
 ])('%s', (_, take, live, expected) => expect(ends(take, live)).toEqual(expected))
 
-test('pisada atrasada: a semente recupera o começo da parte', () => {
-  expect(ends(SONG, SONG.slice(1), [E, C])).toEqual([15])
+test('começo da parte perdido por uma pisada atrasada', () => {
+  expect(ends(SONG, SONG.slice(2))).toEqual([14])
 })
 test('avisa que se perdeu e volta a acompanhar', () => {
   const f = createFollower(SONG)
