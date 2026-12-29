@@ -85,8 +85,8 @@ export interface PageScroll {
 const PageScrollContext = createContext<PageScroll | null>(null)
 export const usePageScroll = () => use(PageScrollContext)
 
-/** Tela rolável com a largura de leitura do app. */
-export function Page(props: { children: ReactNode }) {
+/** Tela rolável com a largura de leitura do app; `wide` usa a largura toda. */
+export function Page(props: { children: ReactNode; wide?: boolean }) {
   const narrow = useIsNarrow()
   const view = useRef<ComponentRef<typeof ScrollView>>(null)
   const frame = useRef<ComponentRef<typeof View>>(null)
@@ -106,7 +106,7 @@ export function Page(props: { children: ReactNode }) {
         <ScrollView ref={view} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
           onScroll={e => { pos.current.y = e.nativeEvent.contentOffset.y }}
           onContentSizeChange={(_w, h) => { pos.current.content = h }}
-          contentContainerStyle={[s.pageContent, narrow && s.pageContentNarrow]}>
+          contentContainerStyle={[s.pageContent, props.wide && s.pageContentWide, narrow && s.pageContentNarrow]}>
           <PageScrollContext value={scroll}>{props.children}</PageScrollContext>
         </ScrollView>
       </View>
@@ -310,6 +310,7 @@ const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.palco },
   page: { flex: 1, backgroundColor: colors.palco },
   pageContent: { width: '100%', maxWidth: 880, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 28, paddingBottom: 40, gap: 24 },
+  pageContentWide: { maxWidth: '100%' },
   pageContentNarrow: { paddingHorizontal: 16, paddingTop: 20, gap: 20 },
   topbar: { minHeight: 64, paddingHorizontal: 24, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderBottomWidth: 1, borderColor: colors.fresta, backgroundColor: colors.palco },
   topbarNarrow: { paddingHorizontal: 16 },

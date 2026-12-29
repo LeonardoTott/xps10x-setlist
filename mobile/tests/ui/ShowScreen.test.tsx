@@ -324,3 +324,119 @@ test('o show troca de group na velocidade escolhida nos Ajustes', async () => {
   await settle()
   expect(send).toHaveBeenLastCalledWith(applyGroupMessages(3, 'rapida'), 2)
 })
+
+describe('trocar de setlist no palco', () => {
+  let link: FakeLink
+  const hidden = { includeHiddenElements: true } // o palco fica atrás da lista
+  const title = () => screen.getByTestId('show-title', hidden).props.children
+  const list = () => screen.queryByRole('header', { name: 'Trocar setlist' })
+  const open = async () => { await press('Trocar setlist'); expect(list()).toBeOnTheScreen() }
+
+  beforeEach(async () => {
+    link = new FakeLink()
+    let d = data()
+    d.songs = d.songs.map((x, i) => ({ ...x, scene: i + 1 }))
+    d = upsertSetlist(d, { id: 'p', name: 'Pedidos', songIds: ['c', 'b'] })
+    await initStore(upsertSetlist(d, { id: 'v', name: 'Vazia', songIds: [] }))
+  })
+
+  test('com uma setlist só, não há o que trocar', async () => {
+    await initStore(data())
+    await show()
+    expect(screen.queryByRole('button', { name: 'Trocar setlist' })).toBeNull()
+  })
+
+  test('abrir e fechar não mexe no teclado, na música nem no pedal', async () => {
+    await show('s', link)
+    await press(/^Próxima música/)
+    await settle()
+    await settle() // a cena da abertura e a da música tocada
+    link.sent = []
+    const closes: Array<() => unknown> = [
+      () => press('Fechar'),
+      () => press(/^Sábado/),
+      () => fireEvent.press(screen.getByTestId('setlist-backdrop', hidden)),
+      () => act(async () => { expect(nav.pressBack()).not.toHaveBeenCalled() }),
+    ]
+    for (const close of closes) {
+      await open()
+      expect(mockPedal.enabled).toBe(true)
+      expect(button(/^Sábado/)).toBeSelected()
+      await close()
+      expect(list()).toBeNull()
+      expect(screen.queryByText('Sair do show?')).toBeNull()
+      expect(song()).toBe('Fogo e Paixão')
+      expect(mockPedal.enabled).toBe(true)
+    }
+    await settle()
+    expect(link.sent).toEqual([])
+  })
+
+  test('com a lista fechada, o voltar do Android pergunta se quer sair', async () => {
+    await show('s', link)
+    await open()
+    await act(async () => { nav.pressBack() })
+    await act(async () => { nav.pressBack() })
+    expect(screen.getByText('Sair do show?')).toBeOnTheScreen()
+  })
+
+  test('o pedal continua valendo com a lista aberta', async () => {
+    await show('s', link)
+    await open()
+    await act(async () => mockPedal.act('nextSong'))
+    expect(title()).toBe('Fogo e Paixão')
+    expect(list()).toBeOnTheScreen()
+  })
+
+  test('escolher outra abre na primeira música dela, também na volta', async () => {
+    await show('s', link)
+    await press('3, Sozinho')
+    await settle()
+    await settle() // a cena da abertura e a da música tocada
+    link.sent = []
+    await open()
+    expect(button(/^Vazia/)).toBeDisabled()
+    await press(/^Pedidos/)
+    expect(list()).toBeNull()
+    expect(song()).toBe('Sozinho')
+    expect(button('1, Sozinho')).toBeSelected()
+    expect(button('2, Fogo e Paixão')).toBeOnTheScreen()
+    expect(screen.queryByRole('button', { name: /Evidências/ })).toBeNull()
+    expect(screen.getByText('Pedidos')).toBeOnTheScreen()
+    await settle()
+    expect(link.sent).toEqual([...sceneSelectMessages(0, 3), ...applyGroupMessages(1)])
+    await press(/^Próxima música/)
+    await open()
+    await press(/^Sábado/)
+    expect(song()).toBe('Evidências')
+  })
+
+  test('se o app fechar depois da troca, só a setlist do palco é retomada', async () => {
+    const first = await show('s', link)
+    await press('3, Sozinho')
+    await open()
+    await press(/^Pedidos/)
+    await press(/^Próxima música/)
+    await first.unmount()
+    const second = await show('p', link)
+    expect(song()).toBe('Fogo e Paixão')
+    await second.unmount()
+    await show('s', link)
+    expect(song()).toBe('Evidências')
+  })
+
+  test('cabo solto com a lista aberta: o aviso aparece nela', async () => {
+    await show('s', link)
+    await open()
+    await act(async () => link.setStatus('disconnected'))
+    expect(screen.getByRole('alert')).toHaveTextContent('Teclado desconectado')
+  })
+
+  test('o Automático desligado continua desligado na outra setlist', async () => {
+    await show('s', link)
+    await fireEvent.press(screen.getByRole('switch', { name: 'Automático' }))
+    await open()
+    await press(/^Pedidos/)
+    expect(screen.getByRole('switch', { name: 'Automático' })).not.toBeChecked()
+  })
+})

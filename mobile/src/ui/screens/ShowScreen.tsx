@@ -16,7 +16,8 @@ import { isOffPath, positionAt, type ShowPosition } from '../../show/showState'
 import { updateData, useAppData, useXps } from '../../state/store'
 import { Button, Empty, Page, PageHead, Screen, StatusPill, Toggle } from '../components'
 import { askConfirm, useConfirmOpen } from '../confirm'
-import { IconBack, IconChevron, IconExit, IconRestart } from '../icons'
+import { IconBack, IconChevron, IconExit, IconRestart, IconSwap } from '../icons'
+import { SetlistSwitcher } from '../SetlistSwitcher'
 import { colors, fonts, radius, useIsNarrow } from '../theme'
 
 /** Porta de entrada do show: sem acesso ao MIDI do aparelho não há o que controlar. */
@@ -36,11 +37,10 @@ export function ShowGate(props: { setlistId: string }) {
 export function ShowScreen(props: { setlistId: string; link: XpsLink }) {
   const { setlistId, link } = props
   const [data] = useAppData()
-  // a lista de músicas fica fixa durante o show (editar no meio não muda o que está tocando)
   const [songs] = useState(() => resolveSetlist(data, setlistId))
   const setlist = data.setlists.find(x => x.id === setlistId)
 
-  if (songs.length > 0) return <Stage setlistId={setlistId} name={setlist?.name ?? ''} songs={songs} link={link} />
+  if (songs.length > 0) return <Stage first={{ setlistId, songs }} link={link} />
   return (
     <Screen>
       <Page>
@@ -52,19 +52,28 @@ export function ShowScreen(props: { setlistId: string; link: XpsLink }) {
   )
 }
 
-function Stage({ setlistId, name, songs, link }: { setlistId: string; name: string; songs: ReturnType<typeof resolveSetlist>; link: XpsLink }) {
+/** Setlist no palco. As músicas ficam fixas enquanto ela toca (editar no meio não muda o que está tocando). */
+interface Playing { setlistId: string; songs: Song[] }
+
+function Stage({ first, link }: { first: Playing; link: XpsLink }) {
   const [data] = useAppData()
+  const [playing, setPlaying] = useState(first)
+  const latest = useRef(first)
+  const { setlistId, songs } = playing
+  const name = data.setlists.find(x => x.id === setlistId)?.name ?? ''
   const [{ holdMs, repeatGapMs, sceneChannel, groupSend }] = useState(data.settings)
   const [startAuto] = useState(data.settings.autoSwitch !== false)
-  const [resumeFrom] = useState(() => savedPosition(setlistId))
-  const [view, setView] = useState<ShowView>({ position: resumeFrom ?? positionAt(songs, 0, 0), status: link.status, warning: null, busy: false, auto: { state: startAuto ? 'none' : 'off', progress: 0 } })
+  const [view, setView] = useState<ShowView>({ position: savedPosition(setlistId) ?? positionAt(songs, 0, 0), status: link.status, warning: null, busy: false, auto: { state: startAuto ? 'none' : 'off', progress: 0 } })
   const [leaving, setLeaving] = useState(false)
+  const [picking, setPicking] = useState(false)
   const ctrl = useRef<ShowController | null>(null)
   const narrow = useIsNarrow()
   const asking = useConfirmOpen()
 
   useEffect(() => {
-    const c = new ShowController(link, songs, sceneChannel, setView, (songId, masks) => {
+    const now = latest.current
+    const resumeFrom = savedPosition(now.setlistId)
+    const c = new ShowController(link, now.songs, sceneChannel, setView, (songId, masks) => {
       void updateData(d => {
         const x = d.songs.find(y => y.id === songId)
         return x ? upsertSong(d, { ...x, groupMasks: masks }) : d
@@ -73,7 +82,17 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
     ctrl.current = c
     void (resumeFrom ? c.startAt(resumeFrom) : c.start())
     return () => { c.dispose(); ctrl.current = null }
-  }, [link, songs, sceneChannel, resumeFrom, startAuto, groupSend])
+  }, [link, sceneChannel, startAuto, groupSend])
+
+  /** Troca de setlist sem sair do palco: abre sempre na primeira música. Escolher a atual só fecha a lista. */
+  function switchTo(id: string) {
+    setPicking(false)
+    if (id === setlistId) return
+    const next = { setlistId: id, songs: resolveSetlist(data, id) }
+    latest.current = next
+    setPlaying(next)
+    void ctrl.current?.open(next.songs)
+  }
 
   function setAuto(on: boolean) {
     ctrl.current?.setAuto(on)
@@ -87,7 +106,10 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
   // guarda a posição para retomar se o app fechar sem querer
   useEffect(() => { if (!leaving) void savePosition(setlistId, { songIndex, stepIndex, partIndex }) }, [setlistId, songIndex, stepIndex, partIndex, leaving])
 
-  const allowLeave = usePreventRemove(!leaving, ({ repeat }) => { void leave(repeat) })
+  const allowLeave = usePreventRemove(!leaving, ({ repeat }) => {
+    if (picking) setPicking(false)
+    else void leave(repeat)
+  })
   async function leave(go: () => void) {
     if (!(await askConfirm({ title: 'Sair do show?', confirmLabel: 'Sair do show', icon: 'exit' }))) return
     setLeaving(true)
@@ -103,7 +125,8 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
     <SafeAreaView style={[s.show, narrow && s.showNarrow]}>
       <StatusBar hidden />
       <NavigationBar hidden />
-      <SongList name={name} titles={songs.map(x => x.title)} current={songIndex} narrow={narrow} onTap={i => ctrl.current?.tapSong(i)} />
+      <SongList key={setlistId} name={name} titles={songs.map(x => x.title)} current={songIndex} narrow={narrow} onTap={i => ctrl.current?.tapSong(i)}
+        onSwitch={data.setlists.length > 1 ? () => setPicking(true) : undefined} />
 
       <View style={[s.main, narrow && s.mainNarrow]}>
         <View style={s.bar}>
@@ -117,7 +140,7 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
             onPress={() => { void leave(() => { allowLeave(); router.back() }) }} />
         </View>
 
-        {banner && <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={s.alert}>{banner}</Text>}
+        {banner && !picking && <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={s.alert}>{banner}</Text>}
 
         <View style={s.head}>
           <Text testID="show-title" accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit
@@ -162,6 +185,8 @@ function Stage({ setlistId, name, songs, link }: { setlistId: string; name: stri
           </Pressable>
         </View>
       </View>
+
+      {picking && <SetlistSwitcher current={setlistId} alert={banner} onPick={switchTo} onClose={() => setPicking(false)} />}
     </SafeAreaView>
   )
 }
@@ -197,8 +222,8 @@ function AutoStatus({ auto }: { auto: AutoView }) {
   )
 }
 
-/** Músicas do show; a atual fica sempre à vista. */
-function SongList(props: { name: string; titles: string[]; current: number; narrow: boolean; onTap: (i: number) => void }) {
+/** Músicas do show; a atual fica sempre à vista. `onSwitch`: há outra setlist para trocar. */
+function SongList(props: { name: string; titles: string[]; current: number; narrow: boolean; onTap: (i: number) => void; onSwitch?: () => void }) {
   const { current } = props
   const view = useRef<ComponentRef<typeof ScrollView>>(null)
   const rows = useRef(new Map<number, { y: number; height: number }>())
@@ -214,7 +239,10 @@ function SongList(props: { name: string; titles: string[]; current: number; narr
 
   return (
     <View style={[s.list, props.narrow && s.listNarrow]}>
-      <Text numberOfLines={1} style={s.listTitle}>{props.name}</Text>
+      <View style={[s.listHead, props.narrow && s.listHeadNarrow]}>
+        <Text numberOfLines={1} style={[s.listTitle, props.narrow && s.fill]}>{props.name}</Text>
+        {props.onSwitch && <Button label="Trocar setlist" icon={IconSwap} small onPress={props.onSwitch} />}
+      </View>
       <ScrollView ref={view} scrollEventThrottle={32} accessibilityLabel={`Músicas de ${props.name}`}
         onScroll={e => { area.current.y = e.nativeEvent.contentOffset.y }}
         onLayout={e => { area.current.height = e.nativeEvent.layout.height; reveal(false) }}
@@ -244,7 +272,9 @@ const s = StyleSheet.create({
   showNarrow: { flexDirection: 'column' },
   list: { width: '20%', minWidth: 200, paddingVertical: 14, paddingHorizontal: 10, backgroundColor: colors.chassi, borderRightWidth: 1, borderColor: colors.fresta },
   listNarrow: { width: '100%', maxHeight: '28%', borderRightWidth: 0, borderBottomWidth: 1 },
-  listTitle: { color: colors.grafite, fontFamily: fonts.titulo, fontSize: 17, paddingHorizontal: 12, paddingBottom: 10 },
+  listTitle: { color: colors.grafite, fontFamily: fonts.titulo, fontSize: 17, paddingHorizontal: 12 },
+  listHead: { gap: 10, paddingBottom: 10 },
+  listHeadNarrow: { flexDirection: 'row', alignItems: 'center' },
   item: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderLeftWidth: 3, borderColor: 'transparent', marginBottom: 2 },
   itemOn: { backgroundColor: colors.chassiAlto, borderColor: colors.led },
   itemNum: { minWidth: 22, textAlign: 'right', color: colors.grafiteEscuro, fontFamily: fonts.titulo, fontSize: 17 },

@@ -208,3 +208,58 @@ test('sem escolha, a troca de group usa 15 ms e a ordem atual', async () => {
   await c.start()
   expect(send).toHaveBeenLastCalledWith(applyGroupMessages(MASKS[0], 'atual'), 15)
 })
+
+describe('trocar de setlist (open)', () => {
+  const other = [mk('x', 40, [2, 1]), mk('y', 50, [1])]
+
+  test('no meio do show, envia só a cena e o primeiro group da nova', async () => {
+    const { c, link, last } = setup(songs)
+    await c.start()
+    c.tapSong(2)
+    c.dispatch('nextPart')
+    await c.whenIdle()
+    link.sent = []
+    await c.open(other)
+    expect(last().position).toEqual({ songIndex: 0, stepIndex: 0, partIndex: 0 })
+    expect(link.sent).toEqual([...sceneSelectMessages(0, 40), ...applyGroupMessages(MASKS[1])])
+    link.sent = []
+    c.dispatch('nextSong')
+    await c.whenIdle()
+    expect(link.sent).toEqual([...sceneSelectMessages(0, 50), ...applyGroupMessages(MASKS[0])])
+  })
+
+  test('com o teclado ainda lendo os groups da anterior, a resposta antiga não vale para a nova', async () => {
+    const link = new FakeLink()
+    link.autoMasks = undefined
+    const { c, saved } = setup(songs, link)
+    void c.start()
+    await new Promise(r => setTimeout(r, 0))
+    const done = c.open(other)
+    link.pendingReads.shift()!([64, 64, 64, 64, 64, 64, 64, 64])
+    await new Promise(r => setTimeout(r, 0))
+    link.pendingReads.shift()!(MASKS)
+    await done
+    expect(saved).toEqual([['x', MASKS]])
+    expect(link.sent).toEqual([...sceneSelectMessages(0, 10), ...sceneSelectMessages(0, 40), ...applyGroupMessages(MASKS[1])])
+  })
+
+  test('com o cabo solto, a nova vai para o teclado ao reconectar', async () => {
+    const { c, link } = setup(songs)
+    await c.start()
+    link.setStatus('disconnected')
+    link.sent = []
+    await c.open(other)
+    expect(link.sent).toEqual([])
+    link.setStatus('connected')
+    await c.whenIdle()
+    expect(link.sent).toEqual([...sceneSelectMessages(0, 40), ...applyGroupMessages(MASKS[1])])
+  })
+
+  test('o Automático desligado continua desligado', async () => {
+    const { c, last } = setup(songs)
+    await c.start()
+    c.setAuto(false)
+    await c.open(other)
+    expect(last().auto.state).toBe('off')
+  })
+})

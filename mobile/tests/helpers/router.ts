@@ -3,6 +3,7 @@ type Prevent = (o: { data: { action: object }; repeat: () => void }) => void
 
 export const nav = {
   push: jest.fn(),
+  navigate: jest.fn(),
   replace: jest.fn(),
   back: jest.fn(),
   prevent: false,
@@ -16,7 +17,7 @@ export const nav = {
     return left
   },
   reset() {
-    nav.push.mockClear(); nav.replace.mockClear(); nav.back.mockClear(); nav.allow.mockClear()
+    nav.push.mockClear(); nav.navigate.mockClear(); nav.replace.mockClear(); nav.back.mockClear(); nav.allow.mockClear()
     nav.prevent = false; nav.onPrevented = null
   },
 }

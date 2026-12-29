@@ -31,6 +31,7 @@ export const IconPlay: IconType = p => <Stroke {...p} fill d="M7 4.5v15l12-7.5z"
 export const IconPlus: IconType = p => <Stroke {...p} d="M12 5v14M5 12h14" />
 export const IconBack: IconType = p => <Stroke {...p} d="m15 18-6-6 6-6" />
 export const IconRestart: IconType = p => <Stroke {...p} d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5" />
+export const IconSwap: IconType = p => <Stroke {...p} d="M7 4 3 8l4 4M3 8h18M17 12l4 4-4 4M21 16H3" />
 export const IconExit: IconType = p => <Stroke {...p} d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
 export const IconSpeaker: IconType = p => <Stroke {...p} d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7" />
 export const IconTrash: IconType = p => <Stroke {...p} d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />

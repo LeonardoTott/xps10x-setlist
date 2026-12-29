@@ -87,6 +87,13 @@ export class ShowController {
     return this.schedule()
   }
 
+  /** Troca de setlist sem sair do show: abre a nova na primeira música. O que ainda ia para o teclado é descartado. */
+  open(songs: Song[]): Promise<void> {
+    this.songs = songs
+    this.switchedAt = null
+    return this.start()
+  }
+
   dispatch(a: PedalAction): void {
     const switchedAt = this.switchedAt
     this.switchedAt = null
